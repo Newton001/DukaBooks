@@ -1,0 +1,18 @@
+{
+  "name": "@duka/db",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Supabase migrations and database tests (RLS, append-only log, period lock, audit).",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@types/node": "^26.6.12",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

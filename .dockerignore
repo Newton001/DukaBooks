@@ -1,0 +1,11 @@
+**/node_modules
+**/.next
+**/.turbo
+**/playwright-report
+**/test-results
+.git
+.env
+.env.*
+!.env.example
+reference
+Duka Books (3).html
