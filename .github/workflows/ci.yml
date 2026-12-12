@@ -80,6 +80,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 26
+          # nothing is installed in this job, so there is nothing to cache
+          package-manager-cache: false
       # Report-only until M8 (hardening), when high/critical findings become blocking.
       - run: pnpm audit --prod --audit-level high
         continue-on-error: true
