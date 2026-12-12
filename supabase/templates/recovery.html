@@ -1,0 +1,25 @@
+<!-- Supabase Auth "Reset password" template. Paste the same into the hosted project (Auth > Emails). -->
+<div style="font-family: system-ui, sans-serif; color: #16211d; max-width: 480px">
+  <h2 style="color: #1f6f4f">Duka Books</h2>
+  <p>Someone asked to reset your password. Open this link to choose a new one.</p>
+  <p>Mtu ameomba kubadilisha nenosiri lako. Fungua kiungo hiki kuchagua jipya.</p>
+  <p>
+    <a
+      href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=recovery"
+      style="
+        display: inline-block;
+        background: #1f6f4f;
+        color: #fff;
+        padding: 12px 18px;
+        border-radius: 8px;
+        text-decoration: none;
+        font-weight: 600;
+      "
+    >
+      Reset password / Badilisha nenosiri
+    </a>
+  </p>
+  <p style="color: #5b6b65; font-size: 13px">
+    If you did not ask for this, ignore this email. Your password stays the same.
+  </p>
+</div>

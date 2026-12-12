@@ -35,7 +35,7 @@ jobs:
       - run: pnpm test
 
   e2e:
-    name: Playwright (desktop + 360 px Android)
+    name: Playwright on desktop and 360 px Android, against local Supabase
     runs-on: ubuntu-latest
     needs: checks
     steps:
@@ -47,10 +47,29 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @duka/web exec playwright install --with-deps chromium
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      # Local Supabase (Postgres, Auth, mail catcher) with every migration applied. Phone codes for test
+      # numbers are fixed in supabase/config.jsonc, so no SMS is ever sent.
+      - name: Start Supabase
+        run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,realtime,storage-api,postgres-meta
+        env:
+          SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN: placeholder-not-used
+      - name: Point the app at it
+        run: |
+          eval "$(supabase status -o env)"
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
+            echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${PUBLISHABLE_KEY:-$ANON_KEY}"
+            echo "NEXT_PUBLIC_APP_URL=http://localhost:3100"
+            echo "E2E_MAIL_API=${MAILPIT_URL:-${INBUCKET_URL:-http://127.0.0.1:54324}}"
+          } >> "$GITHUB_ENV"
       - run: pnpm --filter @duka/web build
       - run: pnpm --filter @duka/web e2e
         env:
           CI: 'true'
+          E2E_SUPABASE: '1'
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -69,6 +88,8 @@ jobs:
           version: latest
       # Starts Postgres with the Supabase roles and auth schema, and applies every migration.
       - run: supabase db start
+        env:
+          SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN: placeholder-not-used
       - run: supabase db lint --level warning --fail-on error
 
   audit:

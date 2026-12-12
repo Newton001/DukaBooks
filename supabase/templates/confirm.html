@@ -1,0 +1,26 @@
+<!-- Supabase Auth "Confirm signup" template. Paste the same into the hosted project (Auth > Emails).
+     RedirectTo is always the app's /auth/confirm?next=... URL, set by the sign-up action. -->
+<div style="font-family: system-ui, sans-serif; color: #16211d; max-width: 480px">
+  <h2 style="color: #1f6f4f">Duka Books</h2>
+  <p>Confirm your email to finish creating your account.</p>
+  <p>Thibitisha barua pepe yako ili kumaliza kufungua akaunti.</p>
+  <p>
+    <a
+      href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email"
+      style="
+        display: inline-block;
+        background: #1f6f4f;
+        color: #fff;
+        padding: 12px 18px;
+        border-radius: 8px;
+        text-decoration: none;
+        font-weight: 600;
+      "
+    >
+      Confirm email / Thibitisha
+    </a>
+  </p>
+  <p style="color: #5b6b65; font-size: 13px">
+    If you did not sign up, ignore this email. / Kama hukujisajili, puuza barua hii.
+  </p>
+</div>

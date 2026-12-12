@@ -16,7 +16,7 @@ create role service_role nologin noinherit bypassrls;
 create schema auth;
 create schema extensions;
 grant usage on schema public, extensions, auth to anon, authenticated, service_role;
-create table auth.users (id uuid primary key, email text);
+create table auth.users (id uuid primary key, email text, phone text, raw_user_meta_data jsonb not null default '{}'::jsonb);
 create function auth.uid() returns uuid language sql stable as $$
   select nullif(coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''),
     (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')), '')::uuid
@@ -66,8 +66,16 @@ export async function as<T = Record<string, unknown>>(
   }
 }
 
-export async function addUser(db: PGlite, id: string, email: string) {
-  await db.query('insert into auth.users (id, email) values ($1, $2)', [id, email]);
+export async function addUser(
+  db: PGlite,
+  id: string,
+  email: string | null,
+  opts: { phone?: string; meta?: Record<string, unknown> } = {},
+) {
+  await db.query(
+    'insert into auth.users (id, email, phone, raw_user_meta_data) values ($1, $2, $3, $4)',
+    [id, email, opts.phone ?? null, JSON.stringify(opts.meta ?? {})],
+  );
 }
 
 let n = 0;

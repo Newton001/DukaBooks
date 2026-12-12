@@ -186,11 +186,15 @@
     "enabled": true,
     // The base URL of your website. Used as an allow-list for redirects and for constructing URLs used
     // in emails.
-    "site_url": "http://127.0.0.1:3000",
+    "site_url": "http://localhost:3100",
     // The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
     // "external_url": "",
     // A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
-    "additional_redirect_urls": ["https://127.0.0.1:3000"],
+    "additional_redirect_urls": [
+      "http://localhost:3100/**",
+      "http://localhost:3000/**",
+      "http://127.0.0.1:3000/**",
+    ],
     // How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
     "jwt_expiry": 3600,
     // JWT issuer URL. If not set, defaults to auth.external_url.
@@ -209,7 +213,7 @@
     // Allow/disallow testing manual linking of accounts
     "enable_manual_linking": false,
     // Passwords shorter than this value will be rejected as weak. Minimum 6, recommended 8 or more.
-    "minimum_password_length": 6,
+    "minimum_password_length": 8,
     // Passwords that do not meet the following requirements will be rejected as weak. Supported values
     // are: `letters_digits`, `lower_upper_letters_digits`, `lower_upper_letters_digits_symbols`
     "password_requirements": "",
@@ -228,7 +232,7 @@
 
     "rate_limit": {
       // Number of emails that can be sent per hour. Requires auth.email.smtp to be enabled.
-      "email_sent": 2,
+      "email_sent": 100,
       // Number of SMS messages that can be sent per hour. Requires auth.sms to be enabled.
       "sms_sent": 30,
       // Number of anonymous sign-ins that can be made per hour per IP address. Requires enable_anonymous_sign_ins = true.
@@ -258,7 +262,7 @@
       // addresses. If disabled, only the new email is required to confirm.
       "double_confirm_changes": true,
       // If enabled, users need to confirm their email address before signing in.
-      "enable_confirmations": false,
+      "enable_confirmations": true,
       // If enabled, users will need to reauthenticate or have logged in recently to change their password.
       "secure_password_change": false,
       // If enabled, users will need to provide their current password to change their password, unless
@@ -282,7 +286,18 @@
       //   "sender_name": "Admin"
       // },
 
-      // Uncomment to customize email template
+      // Links go to /auth/confirm with a token hash, so they work on any device (no PKCE cookie needed).
+      "template": {
+        "confirmation": {
+          "subject": "Confirm your Duka Books account",
+          "content_path": "./supabase/templates/confirm.html",
+        },
+        "recovery": {
+          "subject": "Reset your Duka Books password",
+          "content_path": "./supabase/templates/recovery.html",
+        },
+      },
+
       // "template": {
       //   "invite": {
       //     "subject": "You have been invited",
@@ -303,7 +318,7 @@
     "sms": {
       // Allow/disallow the phone provider. When false, users can't sign up or sign in with SMS.
       // To block new signups only, set enable_signup = false under [auth] instead.
-      "enabled": false,
+      "enabled": true,
       // If enabled, users need to confirm their phone number before signing in.
       "enable_confirmations": false,
       // Template for sending OTP to users
@@ -313,15 +328,19 @@
 
       // Use pre-defined map of phone number to OTP for testing.
       // Keys are the phone number with country code and without the + prefix.
-      // "test_otp": {
-      //   "14152127777": "123456"
-      // },
+      // Local and CI only: fixed codes for test numbers, so no SMS is ever sent by the tests.
+      "test_otp": {
+        "254700000001": "123456",
+        "254700000002": "123456",
+      },
 
       // Configure one of the supported SMS providers: `twilio`, `twilio_verify`, `messagebird`, `textlocal`, `vonage`.
       "twilio": {
-        "enabled": false,
-        "account_sid": "",
-        "message_service_sid": "",
+        // Local stack only: a placeholder provider so phone sign-in is switched on. Test numbers above never reach it.
+        // Production uses Africa's Talking through the Send SMS hook (docs/decisions.md D14).
+        "enabled": true,
+        "account_sid": "ACplaceholder",
+        "message_service_sid": "MGplaceholder",
         // DO NOT commit your Twilio auth token to git. Use environment variable substitution instead:
         "auth_token": "env(SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN)",
       },

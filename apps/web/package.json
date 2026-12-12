@@ -8,13 +8,15 @@
     "start": "node scripts/start-standalone.mjs",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "test": "vitest run"
   },
   "dependencies": {
     "@duka/ledger": "workspace:*",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
     "next": "16.5.1",
+    "next-intl": "^4.17.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "^0.0.1",

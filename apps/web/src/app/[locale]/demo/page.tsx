@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import { Link } from '@/i18n/navigation';
 import { checkInvariants, replay, runReport, sampleBook, c2 } from '@duka/ledger';
 import { ReportTable } from '@/components/report-table';
 

@@ -3,7 +3,10 @@ import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import { publicEnv } from '../env';
 
-/** Supabase client for Server Components, Server Actions and Route Handlers. Acts as the signed-in user (RLS applies). */
+/**
+ * Supabase client for Server Components, Server Actions and Route Handlers. Acts as the signed-in
+ * user (RLS applies). Sends the device id so the audit log records which device made each change.
+ */
 export async function createClient() {
   const url = publicEnv.NEXT_PUBLIC_SUPABASE_URL;
   const key = publicEnv.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -12,7 +15,9 @@ export async function createClient() {
       'Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY.',
     );
   const store = await cookies();
+  const device = store.get('duka_device')?.value;
   return createServerClient(url, key, {
+    global: { headers: device ? { 'x-device-id': device } : {} },
     cookies: {
       getAll: () => store.getAll(),
       setAll: (list) => {
