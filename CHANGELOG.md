@@ -1,6 +1,6 @@
 # Changelog
 
-## M1: Accounts, organisations, security (in progress)
+## M1: Accounts, organisations, security (2026-12-12)
 
 ### Added
 
@@ -12,6 +12,11 @@
 - Several businesses per person, with a switcher.
 - Database: profiles, invitations (hashed tokens), member listing and the caller's permissions. 9 new database tests.
 - Playwright journeys against a local Supabase in CI, on desktop and 360 px: sign-up with email confirmation, onboarding, invite and join by phone, a cashier's limited view, closing a period, the audit log, Swahili.
+- Hosting: Vercel previews per branch; migrations applied to the hosted Supabase project.
+
+### Fixed
+
+- A build without Supabase environment variables no longer fails while prerendering signed-in pages.
 
 ## M0: Foundation (2026-12-12)
 

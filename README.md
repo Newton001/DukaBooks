@@ -54,6 +54,10 @@ See [.env.example](.env.example). Secrets only ever come from the environment or
 | `SUPABASE_SECRET_KEY`                  | runtime, server | Required in production. Bypasses RLS: webhooks and jobs only    |
 | `NEXT_PUBLIC_APP_URL`                  | build + runtime | Required in production                                          |
 | `APP_ENV`                              | runtime         | `production` makes the server refuse to start without the above |
+| `SEND_SMS_HOOK_SECRET`                 | runtime, server | Supabase Send SMS hook secret (`v1,whsec_...`)                  |
+| `AT_USERNAME`, `AT_API_KEY`            | runtime, server | Africa's Talking. Username `sandbox` for the sandbox            |
+| `AT_ENV`                               | runtime, server | `sandbox` (default). `production` sends real SMS: ask first     |
+| `AT_SENDER_ID`                         | runtime, server | Optional registered sender ID                                   |
 
 ## Database
 
@@ -64,10 +68,10 @@ pnpm dlx supabase db push        # apply migrations to the linked project (ask f
 
 ## Deploy
 
-Two targets are prepared. Which one to use is still to be decided: see [docs/deploy.md](docs/deploy.md).
+The app is hosted on **Vercel** (project `duka-books-mhv5`, team Helvian): every push to a branch gets a preview, `main` goes to production. Hosted Supabase setup (Auth URLs, email templates, SMS hook) is in [docs/supabase-setup.md](docs/supabase-setup.md). More in [docs/deploy.md](docs/deploy.md).
 
+- **Vercel**: root directory `apps/web`; environment variables as in the table above.
 - **Self-hosted**: `Dockerfile` builds the standalone server; run it behind a reverse proxy with TLS. Health check: `GET /api/health`.
-- **Vercel**: import the repo, set the root directory to `apps/web`, add the environment variables.
 
 ## Ground rules (from the brief)
 
