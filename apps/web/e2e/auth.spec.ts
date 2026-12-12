@@ -147,7 +147,7 @@ test('phone sign-in for a new person goes to set-up; Swahili works', async ({ pa
   await page.getByRole('button', { name: 'Tuma nambari' }).click();
   await page.getByLabel('Nambari kutoka kwa SMS').fill('000000');
   await page.getByRole('button', { name: 'Ingia' }).click();
-  await expect(page.getByRole('alert')).toContainText('Nambari si sahihi');
+  await expect(page.getByRole('alert').filter({ hasText: 'Nambari si sahihi' })).toBeVisible();
   await page.getByLabel('Nambari kutoka kwa SMS').fill('123456');
   await page.getByRole('button', { name: 'Ingia' }).click();
   await expect(page).toHaveURL(/\/sw\/onboarding$/);
