@@ -1,5 +1,18 @@
 # Changelog
 
+## M1: Accounts, organisations, security (in progress)
+
+### Added
+
+- Sign-up and sign-in with email and password, or a Kenyan phone number and SMS code (Africa's Talking through the Supabase Send SMS hook, sandbox). Password reset. Email links work on any device.
+- English and Swahili, with a language switch on every screen.
+- Onboarding: create a business (name, KRA PIN, tax regime). Home shows the Start here checklist.
+- People: members and roles, change role, remove (the last owner is protected), invite by single-use link for an email or phone shared on WhatsApp, and a table of what each role can do.
+- Audit log page: who did what, when, from which device. Close or reopen a period (enforced by the database).
+- Several businesses per person, with a switcher.
+- Database: profiles, invitations (hashed tokens), member listing and the caller's permissions. 9 new database tests.
+- Playwright journeys against a local Supabase in CI, on desktop and 360 px: sign-up with email confirmation, onboarding, invite and join by phone, a cashier's limited view, closing a period, the audit log, Swahili.
+
 ## M0: Foundation (2026-12-12)
 
 ### Added

@@ -21,8 +21,11 @@ const serverSchema = publicSchema.extend({
 // NEXT_PUBLIC_* must be referenced literally so Next.js can inline them in the browser bundle.
 export const publicEnv = publicSchema.parse({
   NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL || undefined,
+  // The Vercel Supabase integration names it NEXT_PUBLIC_SUPABASE_ANON_KEY; accept either.
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || undefined,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    undefined,
   NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL || undefined,
 });
 
@@ -30,7 +33,8 @@ export function serverEnv() {
   if (typeof window !== 'undefined') throw new Error('serverEnv() is server-only');
   return serverSchema.parse({
     ...publicEnv,
-    SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY || undefined,
+    SUPABASE_SECRET_KEY:
+      process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || undefined,
     APP_ENV: process.env.APP_ENV || undefined,
   });
 }

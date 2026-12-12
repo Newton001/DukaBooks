@@ -32,6 +32,18 @@ Each entry: what was decided, why, and whether it still needs the owner's confir
 
 **D14. SMS for phone OTP and messages: Africa's Talking**, connected to Supabase Auth through its Send SMS hook. Chosen because it has a free sandbox for development and testing. No provider sends real SMS for free: live messages are pay-as-you-go, and going live needs the owner's approval (brief section 8.2). Owner asked for the option with a free tier, 2026-12-12.
 
+## M1
+
+**D15. Languages in the URL.** English has no prefix (/home), Swahili is under /sw (/sw/home). next-intl reads the locale with next/root-params, which works with Cache Components. Swahili copy is a first draft: it needs review by a native speaker before launch.
+
+**D16. Invites are links, shared by WhatsApp or SMS by the inviter.** No email is needed to invite someone. A link is single-use, lasts 7 days, works only for the email or phone it was made for, and only its hash is stored. Ownership cannot be given by invite; an owner changes a member's role to owner instead.
+
+**D17. Sign-in: email and password, or phone and SMS code.** Phone sign-in creates the account on first use. Email links use a token hash (custom templates in supabase/templates), so they work on a different device from the one that signed up.
+
+**D18. SMS codes go through Supabase's Send SMS hook to our endpoint (/api/hooks/send-sms), which sends them with Africa's Talking.** The hook is signed (Standard Webhooks) and checked. Sandbox by default.
+
+**D19. Signed-in pages call connection() before reading the session**, so they never run inside a prerender or runtime prefetch. The local test server binds to localhost: with a 127.0.0.1 bind, Next 16.5 loops on next-intl's internal rewrite.
+
 ### Prototype statutory values (unverified, for checking in M2/M5)
 
 | Item                    | Prototype value                                                                            |

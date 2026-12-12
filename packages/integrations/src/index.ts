@@ -107,3 +107,6 @@ export interface OcrProvider {
     Outcome<{ supplier?: string; date?: string; total?: Cents; kraPin?: string; cuNumber?: string }>
   >;
 }
+
+export { verifyStandardWebhook, signStandardWebhook } from './webhooks';
+export { africasTalkingSms, type AfricasTalkingConfig } from './sms/africastalking';
