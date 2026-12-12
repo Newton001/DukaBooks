@@ -1,6 +1,7 @@
 import 'server-only';
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
+import { connection } from 'next/server';
 import { publicEnv } from '../env';
 
 /**
@@ -14,6 +15,9 @@ export async function createClient() {
     throw new Error(
       'Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY.',
     );
+  // Signed-in data is per request: never part of a prerender or a runtime prefetch (the auth client
+  // checks token expiry against the clock, which Next does not allow while prerendering).
+  await connection();
   const store = await cookies();
   const device = store.get('duka_device')?.value;
   return createServerClient(url, key, {

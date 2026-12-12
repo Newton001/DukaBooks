@@ -80,7 +80,7 @@ test('the owner invites a cashier by phone', async ({ page }) => {
 
   await page.goto('/settings/people');
   await page.getByLabel('Their email or mobile number').fill('0700 000 002');
-  await page.getByLabel('Role').selectOption('cashier');
+  await page.locator('#invite-role').selectOption('cashier');
   await page.getByRole('button', { name: 'Make invite link' }).click();
   const box = page.getByTestId('invite-link');
   await expect(box).toBeVisible();
