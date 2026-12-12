@@ -2,3 +2,6 @@ packages:
   - 'apps/*'
   - 'packages/*'
   - 'supabase'
+allowBuilds:
+  '@parcel/watcher': false
+  '@swc/core': false
