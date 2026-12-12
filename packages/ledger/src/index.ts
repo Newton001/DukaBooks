@@ -7,3 +7,6 @@ export * from './reports';
 export * from './invariants';
 export { fromPrototype } from './import-prototype';
 export { sampleBook } from './sample';
+export * from './schemas';
+export * from './validate';
+export * from './payroll';

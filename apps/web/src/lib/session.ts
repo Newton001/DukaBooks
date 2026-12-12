@@ -13,6 +13,7 @@ export interface Org {
   name: string;
   kra_pin: string | null;
   tax_regime: 'none' | 'tot' | 'vat';
+  prices_include_vat: boolean;
   lock_date: string | null;
   time_zone: string;
   settings: Record<string, unknown>;
@@ -52,7 +53,7 @@ export const getSession = cache(async (): Promise<Session | null> => {
     const [{ data: o }, { data: perms }] = await Promise.all([
       supabase
         .from('organizations')
-        .select('id, name, kra_pin, tax_regime, lock_date, time_zone, settings')
+        .select('id, name, kra_pin, tax_regime, prices_include_vat, lock_date, time_zone, settings')
         .eq('id', active.id)
         .single(),
       supabase.rpc('my_permissions', { p_org: active.id }),
