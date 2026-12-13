@@ -1,6 +1,29 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  Banknote,
+  CalendarDays,
+  ChevronDown,
+  CircleCheck,
+  Landmark,
+  Minus,
+  Package,
+  Phone,
+  Plus,
+  Receipt,
+  ScanBarcode,
+  Search,
+  Share2,
+  ShoppingCart,
+  Smartphone,
+  Store,
+  Trash2,
+  UserRound,
+  Wallet,
+} from 'lucide-react'
 import { Book, ModuleProps, RecordData } from '@/lib/duka/types'
 import {
   addDaysStr,
@@ -96,6 +119,13 @@ export function POS(
   const [note, N] = useState(p.initial?.note || '')
   const [tender, Tender] = useState('')
   const [heldId, HeldId] = useState('')
+  const [phone, SetPhone] = useState('')
+  const [cat, Cat] = useState('')
+  const [open, Open] = useState(-1) // cart line whose pack and price editor is shown
+  const [cartView, CartView] = useState(false) // phones: product list or checkout
+  const [more, More] = useState(false)
+  const [done, Done] = useState<RecordData | null>(null)
+  const search = useRef<HTMLInputElement>(null)
   const total = r2(lines.reduce((a, l) => a + l.qty * l.price, 0))
   function update(i: number, change: Partial<CartLine>) {
     L(lines.map((l, j) => (i === j ? { ...l, ...change } : l)))
@@ -133,6 +163,8 @@ export function POS(
     Tender('')
     N('')
     HeldId('')
+    SetPhone('')
+    Open(-1)
   }
   function validate(b: Book, kind: Mode) {
     lockCheck(b, date)
@@ -176,6 +208,7 @@ export function POS(
     }
   }
   async function save(kind: Mode) {
+    let made: RecordData | null = null
     await a.run(async () => {
       if (
         kind === 'creditnote' &&
@@ -202,13 +235,14 @@ export function POS(
           if (kind === 'quote') {
             b.quotes.push({ ...data, id: uid(), type: 'quote', ts: Date.now(), no: 'Q' + uid().slice(1, 9) })
           } else {
-            addTx(
+            made = addTx(
               b,
               {
                 ...data,
                 type: kind === 'creditnote' ? 'creditnote' : 'sale',
                 inv: kind === 'invoice',
                 ...(kind === 'invoice' ? { due } : {}),
+                ...(pay === 'mpesa' && phone.trim() ? { phone: phone.trim() } : {}),
               },
               date,
             )
@@ -230,127 +264,280 @@ export function POS(
               ? 'Invoice saved'
               : 'Sale saved',
       )
+      if (kind === 'sale' && made) Done({ ...(made as RecordData), total })
       reset()
       p.onSaved?.()
     })
   }
-  const results = book.items.filter(
-    (i) => !i.raw && (i.name + ' ' + (i.code || '')).toLowerCase().includes(query.toLowerCase()),
+  const sellable = book.items.filter((i) => !i.raw)
+  const usedCats = book.cats.filter((c) => sellable.some((i) => i.cat === c.id))
+  const results = sellable.filter(
+    (i) =>
+      (!cat || i.cat === cat) && (i.name + ' ' + (i.code || '')).toLowerCase().includes(query.toLowerCase()),
   )
+  const payLabel = Object.fromEntries(payOpts(book, 'Customer credit'))
+  const otherPays = payOpts(book, 'Customer credit').filter((x) => x[0] !== 'mpesa' && x[0] !== 'cash')
+  const count = lines.reduce((s, l) => s + l.qty, 0)
+  const title =
+    mode === 'invoice'
+      ? 'New invoice'
+      : mode === 'quote'
+        ? 'New quotation'
+        : mode === 'creditnote'
+          ? 'Credit note / return'
+          : 'Current sale'
+  const actionLabel =
+    mode === 'quote'
+      ? 'Save quotation'
+      : mode === 'creditnote'
+        ? 'Post credit note'
+        : mode === 'invoice'
+          ? 'Save invoice'
+          : pay === 'mpesa'
+            ? 'Record M-Pesa payment'
+            : pay === 'cash'
+              ? 'Complete cash sale'
+              : 'Complete sale'
+  // Scanners type the barcode then Enter: an exact code match wins, otherwise a single search hit.
+  function enter() {
+    const code = query.trim().toLowerCase()
+    const exact = sellable.find((i) => (i.code || '').toLowerCase() === code)
+    const hit = exact || (results.length === 1 ? results[0] : null)
+    if (hit) {
+      add(hit.id)
+      Q('')
+    }
+  }
+  function submit() {
+    if (pay === 'cash' && tender !== '' && num(tender) < total && mode !== 'quote' && mode !== 'creditnote') {
+      p.notify('Cash tendered must cover the total.')
+      return
+    }
+    void save(mode)
+  }
+
+  if (done)
+    return (
+      <div className="receipt-done">
+        <div className="done-mark" aria-hidden>
+          <CircleCheck size={64} strokeWidth={2.4} />
+        </div>
+        <h2>{done.pay === 'mpesa' || done.pay === 'cash' ? 'Payment received' : 'Sale recorded'}</h2>
+        <strong className="done-amount">{fmt2(done.total)}</strong>
+        <span className="done-method">
+          {done.pay === 'mpesa' ? <Smartphone size={20} /> : done.pay === 'cash' ? <Banknote size={20} /> : <Wallet size={20} />}
+          {payLabel[done.pay] || done.pay}
+        </span>
+        <dl className="done-rows">
+          <div>
+            <dt>
+              <Receipt size={20} aria-hidden /> Receipt
+            </dt>
+            <dd>{done.no}</dd>
+          </div>
+          <div>
+            <dt>
+              <CalendarDays size={20} aria-hidden /> Date &amp; time
+            </dt>
+            <dd>
+              {new Date(done.ts).toLocaleString('en-KE', {
+                weekday: 'short',
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+            </dd>
+          </div>
+          <div>
+            <dt>
+              <Store size={20} aria-hidden /> Shop
+            </dt>
+            <dd>{book.shop || 'Your shop'}</dd>
+          </div>
+          <div>
+            <dt>
+              <Landmark size={20} aria-hidden /> eTIMS
+            </dt>
+            <dd>
+              <span className={'badge ' + (done.cu ? 'paid' : 'pending')}>{done.cu ? 'CU ' + done.cu : 'Pending'}</span>
+            </dd>
+          </div>
+        </dl>
+        <button className="done-share" onClick={() => exportInvoice(book, done)}>
+          <Share2 size={22} aria-hidden /> Share receipt
+        </button>
+        <button
+          className="done-new"
+          onClick={() => {
+            Done(null)
+            CartView(false)
+          }}
+        >
+          <Plus size={24} aria-hidden /> New sale
+        </button>
+      </div>
+    )
+
   return (
     <div className="space-y-6">
       {a.error && (
-        <p role="alert" className="rounded-lg border border-red-300 p-3 text-red-600">
+        <p role="alert" className="notice error">
           {a.error}
         </p>
       )}
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.85fr)]">
-        <Panel title="Product counter">
-          <Input
-            label="Search product name or code"
-            value={query}
-            onChange={(e: any) => Q(e.target.value)}
-            onKeyDown={(e: any) => {
-              if (e.key === 'Enter' && results.length === 1) {
-                add(results[0].id)
+      <div className={'pos-layout ' + (cartView ? 'show-cart' : '')}>
+        <section className="pos-products">
+          <div className="pos-search-row">
+            <label className="pos-search">
+              <Search size={20} aria-hidden />
+              <input
+                ref={search}
+                placeholder="Search products by name or SKU…"
+                aria-label="Search products by name or SKU"
+                value={query}
+                onChange={(e) => Q(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    enter()
+                  }
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              className="scan-btn"
+              title="Use a USB or Bluetooth barcode scanner: scan with the search box selected"
+              onClick={() => {
                 Q('')
-              }
-            }}
-          />
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-            {results.map((i) => (
-              <button
-                type="button"
-                key={i.id}
-                onClick={() => add(i.id)}
-                className="rounded-xl border border-[var(--line)] p-4 text-left hover:bg-[var(--soft)]"
-              >
-                <span className="block font-semibold">{i.name}</span>
-                <span className="block text-sm">{fmt2(toInc(book, i, priceOf(i, tier)))}</span>
-                <small className="opacity-60">
-                  {num(p.R.stock[i.id]?.[wh])} {i.unit} available {i.code ? '· ' + i.code : ''}
-                </small>
-              </button>
-            ))}
+                search.current?.focus()
+                p.notify('Ready to scan: scan the barcode now.')
+              }}
+            >
+              <ScanBarcode size={22} aria-hidden /> Scan barcode
+            </button>
+          </div>
+          {usedCats.length > 0 && (
+            <div className="chips" role="group" aria-label="Categories">
+              {[{ id: '', name: 'All' }, ...usedCats].map((c) => (
+                <button key={c.id} className={cat === c.id ? 'active' : ''} aria-pressed={cat === c.id} onClick={() => Cat(c.id)}>
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="product-grid">
+            {results.map((i) => {
+              const left = num(p.R.stock[i.id]?.[wh])
+              const inCart = lines.filter((l) => l.item === i.id).reduce((s, l) => s + l.qty, 0)
+              return (
+                <button type="button" key={i.id} onClick={() => add(i.id)} className="product-card">
+                  <span className="product-thumb" aria-hidden>
+                    {i.img ? <img src={i.img} alt="" /> : <Package size={40} strokeWidth={1.5} />}
+                    {inCart > 0 && <span className="in-cart">{inCart}</span>}
+                  </span>
+                  <span className="product-name">{i.name}</span>
+                  <span className="product-price">{fmt2(toInc(book, i, priceOf(i, tier)))}</span>
+                  <span className={'product-stock ' + (left <= 0 ? 'out' : '')}>
+                    {left <= 0 ? 'Out of stock' : `${left} ${i.unit} left`}
+                  </span>
+                  <span className="product-add" aria-hidden>
+                    <Plus size={20} />
+                  </span>
+                </button>
+              )
+            })}
           </div>
           {!results.length && (
-            <p className="py-8 text-center opacity-60">
-              No matching products. Add products in Stock to begin selling.
+            <p className="py-8 text-center muted">
+              {sellable.length ? 'No matching products.' : 'No products yet. Add products in Inventory to begin selling.'}
             </p>
           )}
-        </Panel>
-        <div className="space-y-6">
-          <Panel
-            title={
-              mode === 'invoice'
-                ? 'New invoice'
-                : mode === 'quote'
-                  ? 'New quotation'
-                  : mode === 'creditnote'
-                    ? 'Credit note / empties return'
-                    : 'Current sale'
-            }
-          >
-            <Grid>
-              <Select
-                label="Document"
-                value={mode}
-                onChange={(e: any) => M(e.target.value)}
-                options={[
-                  ['sale', 'Till sale'],
-                  ['invoice', 'Invoice'],
-                  ['quote', 'Quotation'],
-                  ['creditnote', 'Credit note / return'],
-                ]}
-              />
-              <Input label="Date" type="date" value={date} onChange={(e: any) => D(e.target.value)} />
-              <Input
-                label="Customer"
-                list="pos-customers"
-                value={customer}
-                onChange={(e: any) => chooseCustomer(e.target.value)}
-              />
-              <datalist id="pos-customers">
-                {book.contacts
-                  .filter((c) => c.role !== 'supplier')
-                  .map((c) => (
-                    <option key={c.id} value={c.name} />
-                  ))}
-              </datalist>
-              <Select
-                label="Stock location"
-                value={wh}
-                options={book.whs.map((w) => [w.id, w.name])}
-                onChange={(e: any) => W(e.target.value)}
-              />
-              <Select
-                label="Price tier"
-                value={tier}
-                options={[['', 'Standard'], ...book.tiers.map((t) => [t.id, t.name])]}
-                onChange={(e: any) => reprice(e.target.value)}
-              />
-              <Select
-                label="Sales representative"
-                value={rep}
-                options={[['', 'Unassigned'], ...book.reps.map((r) => [r.id, r.name])]}
-                onChange={(e: any) => Rep(e.target.value)}
-              />
-            </Grid>
-            <div className="space-y-3">
-              {lines.map((l, i) => {
-                const it = itemById(book, l.item)
-                return (
-                  <div className="rounded-lg border p-3 space-y-3" key={i}>
-                    <div className="flex items-center justify-between gap-2">
+          {lines.length > 0 && (
+            <button className="view-cart" onClick={() => CartView(true)}>
+              <ShoppingCart size={22} aria-hidden />
+              View cart · {fmt2(total)}
+              <ArrowRight size={22} aria-hidden />
+            </button>
+          )}
+        </section>
+
+        <aside className="pos-cart card" aria-label={title}>
+          <div className="cart-head">
+            <button className="icon-btn cart-back" aria-label="Back to products" onClick={() => CartView(false)}>
+              <ArrowLeft size={22} />
+            </button>
+            <h2>{title}</h2>
+            <select className="mode-select" aria-label="Document" value={mode} onChange={(e) => M(e.target.value as Mode)}>
+              <option value="sale">Till sale</option>
+              <option value="invoice">Invoice</option>
+              <option value="quote">Quotation</option>
+              <option value="creditnote">Credit note</option>
+            </select>
+          </div>
+          <label className="customer-pick">
+            <UserRound size={20} aria-hidden />
+            <input
+              list="pos-customers"
+              placeholder="Walk-in customer"
+              aria-label="Customer"
+              value={customer}
+              onChange={(e) => chooseCustomer(e.target.value)}
+            />
+            <ChevronDown size={18} aria-hidden />
+          </label>
+          <datalist id="pos-customers">
+            {book.contacts
+              .filter((c) => c.role !== 'supplier')
+              .map((c) => (
+                <option key={c.id} value={c.name} />
+              ))}
+          </datalist>
+
+          <ul className="cart-lines">
+            {lines.map((l, i) => {
+              const it = itemById(book, l.item)
+              const pk = l.pack !== undefined && l.pack !== '' ? it?.packs[num(l.pack)] : null
+              return (
+                <li key={i}>
+                  <div className="cart-line">
+                    <span className="cart-thumb" aria-hidden>
+                      {it?.img ? <img src={it.img} alt="" /> : <Package size={26} strokeWidth={1.5} />}
+                    </span>
+                    <button className="cart-name" onClick={() => Open(open === i ? -1 : i)} aria-expanded={open === i}>
                       <strong>{it?.name || l.item}</strong>
-                      <Action
-                        aria-label={`Remove ${it?.name}`}
-                        onClick={() => L(lines.filter((_, j) => j !== i))}
+                      <span className="muted">
+                        {pk ? pk.name + ' · ' : ''}
+                        {fmt2(l.price)} each
+                      </span>
+                    </button>
+                    <span className="stepper">
+                      <button
+                        aria-label={`One fewer ${it?.name}`}
+                        onClick={() =>
+                          l.qty > 1 ? update(i, { qty: r2(l.qty - 1) }) : L(lines.filter((_, j) => j !== i))
+                        }
                       >
-                        Remove
-                      </Action>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2">
+                        <Minus size={18} />
+                      </button>
+                      <span aria-label="Quantity">{l.qty}</span>
+                      <button aria-label={`One more ${it?.name}`} onClick={() => update(i, { qty: r2(l.qty + 1) })}>
+                        <Plus size={18} />
+                      </button>
+                    </span>
+                    <span className="line-total">{fmt2(l.qty * l.price)}</span>
+                    <button
+                      className="icon-btn"
+                      aria-label={`Remove ${it?.name}`}
+                      onClick={() => L(lines.filter((_, j) => j !== i))}
+                    >
+                      <Trash2 size={19} />
+                    </button>
+                  </div>
+                  {open === i && (
+                    <div className="line-edit">
                       <Select
                         label="Unit / pack"
                         value={l.pack || ''}
@@ -378,166 +565,209 @@ export function POS(
                         onChange={(e: any) => update(i, { qty: num(e.target.value) })}
                       />
                       <Input
-                        label={S(book).pexc ? 'Unit price ex VAT' : 'Unit price (KSh)'}
+                        label={S(book).pexc ? 'Unit price ex VAT' : 'Unit price (KES)'}
                         type="number"
                         step="any"
                         min="0"
                         value={it ? fromInc(book, it, l.price) : l.price}
                         onChange={(e: any) =>
-                          update(i, {
-                            price: it ? toInc(book, it, num(e.target.value)) : num(e.target.value),
-                          })
+                          update(i, { price: it ? toInc(book, it, num(e.target.value)) : num(e.target.value) })
                         }
                       />
                     </div>
-                    <div className="text-right font-medium">{fmt2(l.qty * l.price)}</div>
-                  </div>
-                )
-              })}
-              {!lines.length && (
-                <p className="rounded-lg border border-dashed p-6 text-center opacity-60">
-                  Choose products to build this ticket.
-                </p>
-              )}
-            </div>
-            <Grid>
-              <Select
-                label={mode === 'creditnote' ? 'Refund / credit account' : 'Payment account'}
-                value={pay}
-                options={payOpts(book, 'Customer credit')}
-                onChange={(e: any) => P(e.target.value)}
+                  )}
+                </li>
+              )
+            })}
+            {!lines.length && <li className="cart-empty">Tap a product to add it to this sale.</li>}
+          </ul>
+
+          <div className="total-bar">
+            <span>Total</span>
+            <strong>{fmt2(total)}</strong>
+          </div>
+          {count > 0 && <p className="muted text-sm -mt-2">{count} item{count === 1 ? '' : 's'}</p>}
+
+          {mode !== 'quote' && (
+            <>
+              <p className="field-label">{mode === 'creditnote' ? 'Refund to' : 'Payment method'}</p>
+              <div className="pay-methods">
+                <button className={pay === 'mpesa' ? 'active' : ''} aria-pressed={pay === 'mpesa'} onClick={() => P('mpesa')}>
+                  <Smartphone size={22} aria-hidden /> M-Pesa
+                  {pay === 'mpesa' && <CircleCheck size={20} className="tick" aria-hidden />}
+                </button>
+                <button className={pay === 'cash' ? 'active' : ''} aria-pressed={pay === 'cash'} onClick={() => P('cash')}>
+                  <Banknote size={22} aria-hidden /> Cash
+                  {pay === 'cash' && <CircleCheck size={20} className="tick" aria-hidden />}
+                </button>
+                <label className={'pay-other ' + (pay !== 'mpesa' && pay !== 'cash' ? 'active' : '')}>
+                  <Wallet size={22} aria-hidden />
+                  <select aria-label="Other payment account" value={pay !== 'mpesa' && pay !== 'cash' ? pay : ''} onChange={(e) => P(e.target.value)}>
+                    <option value="" disabled>
+                      Other
+                    </option>
+                    {otherPays.map(([id, name]) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </>
+          )}
+          {pay === 'mpesa' && mode !== 'quote' && mode !== 'creditnote' && (
+            <label className="phone-field">
+              <span className="field-label">Phone number (M-Pesa)</span>
+              <span className="phone-input">
+                <Phone size={20} aria-hidden />
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  placeholder="07XX XXX XXX"
+                  value={phone}
+                  onChange={(e) => SetPhone(e.target.value)}
+                />
+              </span>
+            </label>
+          )}
+          {pay === 'cash' && mode !== 'quote' && mode !== 'creditnote' && (
+            <div className="grid grid-cols-2 gap-3">
+              <Input
+                label="Cash tendered"
+                type="number"
+                step="any"
+                min="0"
+                inputMode="decimal"
+                value={tender}
+                onChange={(e: any) => Tender(e.target.value)}
               />
-              <Input label="CU number" value={cu} onChange={(e: any) => CU(e.target.value)} />
+              <div className="change-box">
+                <span className="field-label">Change</span>
+                <strong>{tender === '' ? '—' : fmt2(Math.max(0, num(tender) - total))}</strong>
+                {tender !== '' && num(tender) < total && <small className="warning">Below total</small>}
+              </div>
+            </div>
+          )}
+
+          <button className="more-toggle" aria-expanded={more} onClick={() => More(!more)}>
+            More options <ChevronDown size={16} className={more ? 'rotate-180' : ''} aria-hidden />
+          </button>
+          {more && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Input label="Date" type="date" value={date} onChange={(e: any) => D(e.target.value)} />
+              <Select
+                label="Stock location"
+                value={wh}
+                options={book.whs.map((w) => [w.id, w.name])}
+                onChange={(e: any) => W(e.target.value)}
+              />
+              <Select
+                label="Price tier"
+                value={tier}
+                options={[['', 'Standard'], ...book.tiers.map((t) => [t.id, t.name])]}
+                onChange={(e: any) => reprice(e.target.value)}
+              />
+              <Select
+                label="Sales representative"
+                value={rep}
+                options={[['', 'Unassigned'], ...book.reps.map((r) => [r.id, r.name])]}
+                onChange={(e: any) => Rep(e.target.value)}
+              />
+              <Input label="CU number (eTIMS)" value={cu} onChange={(e: any) => CU(e.target.value)} />
               {mode === 'invoice' && (
                 <Input label="Due date" type="date" value={due} onChange={(e: any) => Due(e.target.value)} />
               )}
               <Input label="Note / reference" value={note} onChange={(e: any) => N(e.target.value)} />
-              {pay === 'cash' && mode !== 'quote' && mode !== 'creditnote' && (
-                <Input
-                  label="Cash tendered (optional)"
-                  type="number"
-                  step="any"
-                  min="0"
-                  value={tender}
-                  onChange={(e: any) => Tender(e.target.value)}
-                />
-              )}
-            </Grid>
-            <div className="flex justify-between border-t pt-4 text-2xl font-semibold">
-              <span>Total</span>
-              <span>{fmt2(total)}</span>
             </div>
-            {pay === 'cash' && tender !== '' && (
-              <p>
-                Change: {fmt2(Math.max(0, num(tender) - total))}
-                {num(tender) < total ? ' · Cash tendered is below total' : ''}
-              </p>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <Action
-                disabled={a.disabled || !lines.length}
-                onClick={() => {
-                  if (
-                    pay === 'cash' &&
-                    tender !== '' &&
-                    num(tender) < total &&
-                    mode !== 'quote' &&
-                    mode !== 'creditnote'
-                  ) {
-                    p.notify('Cash tendered must cover the total.')
-                    return
-                  }
-                  void save(mode)
-                }}
-              >
-                {mode === 'quote'
-                  ? 'Save quotation'
-                  : mode === 'creditnote'
-                    ? 'Post credit note'
-                    : mode === 'invoice'
-                      ? 'Save invoice'
-                      : 'Complete sale'}
-              </Action>
-              <Action
-                disabled={a.disabled || !lines.length}
-                onClick={() =>
-                  a.run(async () => {
-                    await p.mutate((b) => {
-                      if (!lines.length) throw Error('Add products first.')
-                      const id = heldId || uid()
-                      const existing = b.held.find((h) => h.id === id)
-                      if (existing) Object.assign(existing, snapshot())
-                      else b.held.push({ ...snapshot(), id, ts: Date.now() })
-                    }, 'Ticket held')
-                    reset()
-                  })
-                }
-              >
-                Hold ticket
-              </Action>
-              <Action
-                onClick={() => {
-                  if (!lines.length || window.confirm('Clear the current unsaved ticket?')) reset()
-                }}
-              >
-                Clear
-              </Action>
-            </div>
-            <p className="text-xs opacity-60">
-              Prices stored VAT-inclusive where applicable. Credit notes return stock and refund the selected
-              payment account or reduce customer debt. M-Pesa and CU are bookkeeping records only.
-            </p>
-          </Panel>
-        </div>
+          )}
+
+          <button className="primary pay-go" disabled={a.disabled || !lines.length} onClick={submit}>
+            {mode === 'sale' ? <CircleCheck size={22} aria-hidden /> : null}
+            {actionLabel} {lines.length > 0 && mode !== 'quote' ? '· ' + fmt2(total) : ''}
+          </button>
+          <div className="cart-secondary">
+            <Action
+              disabled={a.disabled || !lines.length}
+              onClick={() =>
+                a.run(async () => {
+                  await p.mutate((b) => {
+                    if (!lines.length) throw Error('Add products first.')
+                    const id = heldId || uid()
+                    const existing = b.held.find((h) => h.id === id)
+                    if (existing) Object.assign(existing, snapshot())
+                    else b.held.push({ ...snapshot(), id, ts: Date.now() })
+                  }, 'Ticket held')
+                  reset()
+                })
+              }
+            >
+              Hold ticket
+            </Action>
+            <Action
+              onClick={() => {
+                if (!lines.length || window.confirm('Clear the current unsaved ticket?')) reset()
+              }}
+            >
+              Clear
+            </Action>
+          </div>
+          <p className="text-xs muted">
+            Prices are VAT-inclusive where applicable. Credit notes return stock and refund the selected account or
+            reduce customer debt. M-Pesa is recorded in your books; payment requests to the customer&apos;s phone come
+            with the M-Pesa connection.
+          </p>
+        </aside>
       </div>
-      <Panel title="Held tickets">
-        <DataTable head={['Customer', 'Held', 'Total', 'Actions']}>
-          {book.held.map((h) => (
-            <tr key={h.id}>
-              <td className={td}>{h.customer || 'Walk-in'}</td>
-              <td className={td}>{h.ts ? new Date(h.ts).toLocaleString() : h.date}</td>
-              <td className={td}>{fmt2(totalOf(h))}</td>
-              <td className={td}>
-                <Action
-                  disabled={a.disabled}
-                  onClick={() => {
-                    if (lines.length && !window.confirm('Replace the unsaved ticket with this held ticket?'))
-                      return
-                    L(structuredClone(h.lines || []))
-                    C(h.customer || '')
-                    W(h.wh || wh)
-                    P(h.pay || 'cash')
-                    T(h.tier || '')
-                    Rep(h.rep || '')
-                    CU(h.cu || '')
-                    Due(h.due || due)
-                    N(h.note || '')
-                    D(h.date || todayStr())
-                    M(h.mode || 'sale')
-                    HeldId(h.id)
-                  }}
-                >
-                  Recall
-                </Action>{' '}
-                <Action
-                  disabled={a.disabled}
-                  onClick={() =>
-                    a.run(async () => {
-                      if (!window.confirm('Drop this held ticket permanently?')) return
-                      await p.mutate((b) => {
-                        b.held = b.held.filter((x) => x.id !== h.id)
-                      }, 'Held ticket dropped')
-                      if (heldId === h.id) HeldId('')
-                    })
-                  }
-                >
-                  Drop
-                </Action>
-              </td>
-            </tr>
-          ))}
-        </DataTable>
-      </Panel>
+      {book.held.length > 0 && (
+        <Panel title="Held tickets">
+          <DataTable head={['Customer', 'Held', 'Total', 'Actions']}>
+            {book.held.map((h) => (
+              <tr key={h.id}>
+                <td className={td}>{h.customer || 'Walk-in'}</td>
+                <td className={td}>{h.ts ? new Date(h.ts).toLocaleString() : h.date}</td>
+                <td className={td}>{fmt2(totalOf(h))}</td>
+                <td className={td}>
+                  <Action
+                    disabled={a.disabled}
+                    onClick={() => {
+                      if (lines.length && !window.confirm('Replace the unsaved ticket with this held ticket?')) return
+                      L(structuredClone(h.lines || []))
+                      C(h.customer || '')
+                      W(h.wh || wh)
+                      P(h.pay || 'cash')
+                      T(h.tier || '')
+                      Rep(h.rep || '')
+                      CU(h.cu || '')
+                      Due(h.due || due)
+                      N(h.note || '')
+                      D(h.date || todayStr())
+                      M(h.mode || 'sale')
+                      HeldId(h.id)
+                    }}
+                  >
+                    Recall
+                  </Action>{' '}
+                  <Action
+                    disabled={a.disabled}
+                    onClick={() =>
+                      a.run(async () => {
+                        if (!window.confirm('Drop this held ticket permanently?')) return
+                        await p.mutate((b) => {
+                          b.held = b.held.filter((x) => x.id !== h.id)
+                        }, 'Held ticket dropped')
+                        if (heldId === h.id) HeldId('')
+                      })
+                    }
+                  >
+                    Drop
+                  </Action>
+                </td>
+              </tr>
+            ))}
+          </DataTable>
+        </Panel>
+      )}
       <Shifts {...p} />
       <Panel title="Recent sales">
         <DataTable head={['Date', 'Reference', 'Customer', 'Payment', 'Total', 'Document']}>
@@ -550,7 +780,7 @@ export function POS(
                 <td className={td}>{x.date}</td>
                 <td className={td}>{x.no}</td>
                 <td className={td}>{x.customer || 'Walk-in'}</td>
-                <td className={td}>{x.pay}</td>
+                <td className={td}>{payLabel[x.pay] || x.pay}</td>
                 <td className={td}>{fmt2(totalOf(x))}</td>
                 <td className={td}>
                   <Action onClick={() => exportInvoice(book, x)}>PDF</Action>

@@ -4,17 +4,37 @@ import { User, Session, AuthChangeEvent } from '@supabase/supabase-js'
 import { getSupabaseBrowserClient } from '@/lib/supabase/client'
 import { Book, ModuleProps } from '@/lib/duka/types'
 import { loadBook, saveBook, SavedBook } from '@/lib/duka/store'
+import { replay, todayStr, num, fmt } from '@/lib/duka/engine'
 import {
-  replay,
-  fmt,
-  plNums,
-  monthStart,
-  todayStr,
-  balOf,
-  cashSum,
-  addDaysStr,
-  txDesc,
-} from '@/lib/duka/engine'
+  Bell,
+  BookOpen,
+  ChartPie,
+  ChevronDown,
+  CircleUser,
+  CloudCheck,
+  CreditCard,
+  Ellipsis,
+  Factory,
+  House,
+  Landmark,
+  LogOut,
+  Menu as MenuIcon,
+  Moon,
+  NotebookPen,
+  Package,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings as SettingsIcon,
+  ShoppingBag,
+  ChartColumn,
+  Store,
+  Sun,
+  UserRound,
+  Users,
+  Wallet,
+} from 'lucide-react'
+import { Overview } from './dashboard'
 import {
   Stock,
   Money,
@@ -35,22 +55,30 @@ import { BusinessAccess, tenantRequest } from '@/lib/duka/tenant-client'
 import { BusinessTools, Cashier, InviteAccept } from './business'
 import { Billing } from './billing'
 import type { Entitlements } from '@/lib/duka/entitlements'
-const modules = [
-  ['home', 'Overview', '◫'],
-  ['pos', 'Point of sale', '＋'],
-  ['sales', 'Sales & invoices', '↗'],
-  ['stock', 'Stockroom', '▦'],
-  ['money', 'Money movements', '⇄'],
-  ['accounting', 'Accounting & reports', '≡'],
-  ['contacts', 'Customers & suppliers', '♧'],
-  ['employees', 'Employees', '♙'],
-  ['payroll', 'Payroll', '▤'],
-  ['manufacturing', 'Manufacturing', '⚒'],
-  ['notes', 'Notes & reminders', '☷'],
-  ['settings', 'Business settings', '⚙'],
-  ['billing', 'Billing', '◇'],
-  ['account', 'Your account', '○'],
+// [id, sidebar label, page title, icon]
+const modules: [string, string, string, typeof House][] = [
+  ['home', 'Home', 'Overview', House],
+  ['pos', 'Point of sale', 'Point of sale', ShoppingBag],
+  ['sales', 'Sales', 'Sales & invoices', ChartColumn],
+  ['stock', 'Inventory', 'Inventory', Package],
+  ['contacts', 'Contacts', 'Customers & suppliers', Users],
+  ['money', 'Banking', 'Money movements', Landmark],
+  ['accounting', 'Reports', 'Accounting & reports', ChartPie],
+  ['employees', 'Employees', 'Employees', UserRound],
+  ['payroll', 'Payroll', 'Payroll', Wallet],
+  ['manufacturing', 'Manufacturing', 'Manufacturing', Factory],
+  ['notes', 'Notes', 'Notes & reminders', NotebookPen],
+  ['settings', 'Settings', 'Business settings', SettingsIcon],
+  ['billing', 'Billing', 'Billing', CreditCard],
+  ['account', 'Your account', 'Your account', CircleUser],
 ]
+const initials = (s: string) =>
+  s
+    .split(/[\s@._-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join('')
 export default function DukaApp() {
   const [user, U] = useState<User | null>(null),
     [ready, Ready] = useState(false),
@@ -60,6 +88,7 @@ export default function DukaApp() {
     [busy, B] = useState(false),
     [mod, M] = useState('home'),
     [menu, Menu] = useState(false),
+    [bell, Bell_] = useState(false),
     [dark, Dark] = useState(false),
     [recovery, Recovery] = useState(false),
     [loggingOut, LoggingOut] = useState(false),
@@ -354,71 +383,152 @@ export default function DukaApp() {
         )}
       </div>
     )
+  const visible = modules.filter(
+    ([id]) => ['account', 'settings', 'billing'].includes(id) || p?.book.settings.modules?.[id] !== false,
+  )
+  const page = modules.find((m) => m[0] === mod)
+  const alerts = p
+    ? [
+        ...(entitlements?.features.low_stock_alerts
+          ? p.book.items
+              .filter((i) => !i.raw && num(p.R.qty[i.id]) <= num(i.reorder))
+              .map((i) => ({ id: 'low' + i.id, text: `${i.name}: ${num(p.R.qty[i.id])} ${i.unit} left`, go: 'stock' }))
+          : []),
+        ...p.book.notes
+          .filter((n) => !n.done && n.due && n.due <= todayStr())
+          .map((n) => ({ id: 'note' + n.id, text: `${n.text || n.note} (due ${n.due})`, go: 'notes' })),
+      ]
+    : []
+  const overQuota =
+    !!entitlements &&
+    !!p &&
+    ((entitlements.max_products !== null && p.book.items.length > entitlements.max_products) ||
+      (entitlements.max_users !== null && (planUsage?.users || 0) > entitlements.max_users) ||
+      (entitlements.max_monthly_sales !== null && (planUsage?.monthly_sales || 0) >= entitlements.max_monthly_sales) ||
+      (!entitlements.features.multiple_branches && p.book.whs.length > 1))
+  const showPlan = !!planError || overQuota || entitlements?.status === 'trialing' || entitlements?.status === 'expired'
   return (
     <div className="app-shell">
       <aside className={'sidebar ' + (menu ? 'open' : '')}>
         <a className="brand" href="/">
-          duka<span>books</span>
-          <small>CLARITY FOR YOUR BUSINESS</small>
+          <BookOpen size={30} strokeWidth={2.2} aria-hidden />
+          Duka Books
         </a>
-        <p className="nav-caption">WORKSPACE</p>
-        <nav>
-          {modules
-            .filter(
-              ([id]) =>
-                ['account', 'settings', 'billing'].includes(id) || p?.book.settings.modules?.[id] !== false,
-            )
-            .map(([id, title, icon], i) => (
-              <div key={id}>
-                {[4, 7, 11].includes(i) && (
-                  <p className="nav-caption">
-                    {i === 4 ? 'FINANCE' : i === 7 ? 'OPERATIONS' : 'PREFERENCES'}
-                  </p>
-                )}
-                <button onClick={() => go(id)} className={mod === id ? 'active' : ''}>
-                  <span aria-hidden>{icon}</span>
-                  {title}
-                </button>
-              </div>
+        <div className="biz-switch">
+          <Store size={20} aria-hidden />
+          <select
+            aria-label="Choose business"
+            disabled={busy}
+            value={businessId}
+            onChange={(e) => {
+              current.current = null
+              Saved(null)
+              BusinessId(e.target.value)
+            }}
+          >
+            {businesses.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
             ))}
+          </select>
+          <ChevronDown size={18} aria-hidden />
+        </div>
+        <button
+          type="button"
+          className="new-biz"
+          disabled={busy}
+          onClick={async () => {
+            const name = prompt('New business name')
+            if (!name) return
+            try {
+              const r = await tenantRequest('create', undefined, { name })
+              await listBusinesses()
+              BusinessId(r.id)
+            } catch (e) {
+              E(e instanceof Error ? e.message : 'Could not create business.')
+            }
+          }}
+        >
+          <Plus size={14} aria-hidden /> New business
+        </button>
+        <nav>
+          {visible.map(([id, label, , Icon]) => (
+            <button key={id} onClick={() => go(id)} className={mod === id ? 'active' : ''}>
+              <Icon size={21} aria-hidden />
+              {label}
+            </button>
+          ))}
         </nav>
         <div className="sidebar-foot">
-          <span className="live-dot" /> Private Supabase workspace<small>{user.email}</small>
+          {entitlements && (
+            <button className="plan-chip" onClick={() => go('billing')}>
+              {entitlements.name} plan · Manage
+            </button>
+          )}
+          <small>{user.email}</small>
+          <button type="button" className="logout" disabled={busy || loggingOut} onClick={logout}>
+            <LogOut size={16} aria-hidden /> {loggingOut ? 'Logging out…' : 'Log out'}
+          </button>
         </div>
       </aside>
       {menu && <button className="scrim" aria-label="Close menu" onClick={() => Menu(false)} />}
       <div className="workspace">
         <header className="topbar">
-          <div className="flex items-center gap-3">
-            <button className="mobile-menu" onClick={() => Menu(!menu)} aria-label="Open navigation">
-              ☰
+          <button className="icon-btn mobile-menu" onClick={() => Menu(!menu)} aria-label="Open navigation">
+            <MenuIcon size={22} />
+          </button>
+          {p ? <GlobalSearch p={p} /> : <div className="flex-1" />}
+          <div className="topbar-right">
+            <span className={'sync-pill ' + (busy ? 'busy' : '')}>
+              {busy ? <RefreshCw size={17} className="spin" aria-hidden /> : <CloudCheck size={17} aria-hidden />}
+              {busy ? 'Syncing' : 'Synced'}
+            </span>
+            <span className="lang-pill" title="Kiswahili is coming soon">
+              EN
+            </span>
+            <button className="icon-btn theme-btn" aria-label="Toggle light or dark theme" onClick={() => Dark(!dark)}>
+              {dark ? <Sun size={20} /> : <Moon size={20} />}
             </button>
-            {switcher}
-            <span className="workspace-label">WORKSPACE</span>
-          </div>
-          <div className="flex items-center gap-4">
-            <span className="save-state">{busy ? 'Syncing…' : '● Private & connected'}</span>
-            <button aria-label="Toggle light or dark theme" onClick={() => Dark(!dark)}>
-              {dark ? '☀' : '◐'}
-            </button>
-            <button type="button" disabled={busy || loggingOut} onClick={logout}>
-              {loggingOut ? 'Logging out…' : 'Log out'}
-            </button>
+            <div className="relative">
+              <button
+                className="icon-btn"
+                aria-label={`Notifications (${alerts.length})`}
+                aria-expanded={bell}
+                onClick={() => Bell_(!bell)}
+              >
+                <Bell size={21} />
+                {alerts.length > 0 && <span className="bell-dot" />}
+              </button>
+              {bell && (
+                <div className="popover" role="dialog" aria-label="Notifications">
+                  <strong>Notifications</strong>
+                  {alerts.map((a) => (
+                    <button
+                      key={a.id}
+                      onClick={() => {
+                        Bell_(false)
+                        go(a.go)
+                      }}
+                    >
+                      {a.text}
+                    </button>
+                  ))}
+                  {!alerts.length && <p className="muted">You are all caught up.</p>}
+                </div>
+              )}
+            </div>
             <button className="avatar" onClick={() => go('account')} aria-label="Your account">
-              {user.email?.[0].toUpperCase()}
+              {initials(String(user.user_metadata?.full_name || user.email || '?'))}
             </button>
           </div>
         </header>
         <main className="main-content">
-          <div className="page-heading">
-            <div>
-              <p className="eyebrow">YOUR BUSINESS, IN FOCUS</p>
-              <h1>{modules.find((m) => m[0] === mod)?.[1]}</h1>
+          {mod !== 'home' && (
+            <div className="page-heading">
+              <h1>{page?.[2]}</h1>
             </div>
-            <p className="muted">
-              {new Date().toLocaleDateString('en-KE', { weekday: 'long', day: 'numeric', month: 'long' })}
-            </p>
-          </div>
+          )}
           {error && (
             <div role="alert" className="notice error">
               <p>{error}</p>
@@ -436,43 +546,36 @@ export default function DukaApp() {
               </button>
             </div>
           )}
-          <div className="notice" role="status">
-            <div>
-              <strong>{entitlements ? entitlements.name + ' plan' : 'Your subscription'}</strong>
-              <p>
-                {planError ||
-                  (!entitlements
-                    ? 'Checking plan access…'
-                    : entitlements.status === 'trialing'
+          {showPlan && (
+            <div className="notice" role="status">
+              <div>
+                <strong>{entitlements ? entitlements.name + ' plan' : 'Your subscription'}</strong>
+                <p>
+                  {planError ||
+                    (entitlements?.status === 'trialing'
                       ? `Trial: ${Math.max(0, Math.ceil((new Date(entitlements.current_period_end || '').getTime() - Date.now()) / 86400000))} days left. Then Free limits apply unless paid.`
-                      : entitlements.status === 'expired'
+                      : entitlements?.status === 'expired'
                         ? 'Your paid period ended. Free limits apply; existing data is preserved.'
-                        : 'Your plan limits are checked securely on every new record.')}
-              </p>
-              {entitlements &&
-                p &&
-                ((entitlements.max_products !== null && p.book.items.length > entitlements.max_products) ||
-                  (entitlements.max_users !== null && (planUsage?.users || 0) > entitlements.max_users) ||
-                  (entitlements.max_monthly_sales !== null &&
-                    (planUsage?.monthly_sales || 0) >= entitlements.max_monthly_sales) ||
-                  (!entitlements.features.multiple_branches && p.book.whs.length > 1)) && (
+                        : '')}
+                </p>
+                {overQuota && (
                   <p>
-                    Plan quota reached or exceeded. Upgrade before creating more records, or reduce usage
-                    where possible. Viewing, corrections and recovery downloads remain available.
+                    Plan quota reached or exceeded. Upgrade before creating more records, or reduce usage where
+                    possible. Viewing, corrections and recovery downloads remain available.
                   </p>
                 )}
-              {entitlements && (
-                <p className="muted">
-                  Products: {p?.book.items.length ?? '—'} / {entitlements.max_products ?? 'unlimited'} · Sales
-                  this month: {planUsage?.monthly_sales ?? '—'} /{' '}
-                  {entitlements.max_monthly_sales ?? 'unlimited'} · Users: {planUsage?.users ?? '—'} /{' '}
-                  {entitlements.max_users ?? 'unlimited'}
-                </p>
-              )}
+                {entitlements && (
+                  <p className="muted">
+                    Products: {p?.book.items.length ?? '—'} / {entitlements.max_products ?? 'unlimited'} · Sales
+                    this month: {planUsage?.monthly_sales ?? '—'} / {entitlements.max_monthly_sales ?? 'unlimited'}{' '}
+                    · Users: {planUsage?.users ?? '—'} / {entitlements.max_users ?? 'unlimited'}
+                  </p>
+                )}
+              </div>
+              <Action onClick={() => go('billing')}>Manage billing</Action>
+              {p && <Action onClick={() => exportBackup(p.book)}>Download recovery backup</Action>}
             </div>
-            <Action onClick={() => go('billing')}>Manage billing</Action>
-            {p && <Action onClick={() => exportBackup(p.book)}>Download recovery backup</Action>}
-          </div>
+          )}
           {mod === 'settings' && !p ? (
             <BusinessTools business={business} onChanged={listBusinesses} />
           ) : mod === 'billing' ? (
@@ -480,9 +583,7 @@ export default function DukaApp() {
           ) : !p ? (
             <Panel title={error ? 'Books unavailable' : 'Loading your private books'}>
               <p>
-                {error
-                  ? 'Use Refresh books to try again.'
-                  : 'Please wait while we securely open your workspace.'}
+                {error ? 'Use Refresh books to try again.' : 'Please wait while we securely open your workspace.'}
               </p>
               <Action disabled={busy || loggingOut} onClick={logout}>
                 {loggingOut ? 'Logging out…' : 'Log out'}
@@ -490,7 +591,7 @@ export default function DukaApp() {
             </Panel>
           ) : (
             <>
-              {mod === 'home' && <Home {...p} lowStock={!!entitlements?.features.low_stock_alerts} />}
+              {mod === 'home' && <Overview {...p} lowStock={!!entitlements?.features.low_stock_alerts} />}
               {mod === 'pos' && <POS {...p} />}
               {mod === 'sales' && <Sales {...p} />}
               {mod === 'stock' && <Stock {...p} />}
@@ -500,8 +601,8 @@ export default function DukaApp() {
                   {!entitlements?.features.reports && (
                     <div className="notice">
                       <p>
-                        Your existing accounts remain viewable. Upgrade to Duka for report exports and
-                        advanced reporting features.
+                        Your existing accounts remain viewable. Upgrade to Duka for report exports and advanced
+                        reporting features.
                       </p>
                       <Action onClick={() => go('billing')}>View plans</Action>
                     </div>
@@ -530,22 +631,22 @@ export default function DukaApp() {
             </>
           )}
         </main>
-        <footer className="app-footer">
-          Duka Books <span>Built for the everyday business.</span>
-        </footer>
       </div>
       <nav className="bottom-nav">
-        {[
-          ['home', 'Overview'],
-          ['pos', 'Sell'],
-          ['stock', 'Stock'],
-          ['more', 'More'],
-        ].map(([id, t]) => (
+        {(
+          [
+            ['home', 'Home', House],
+            ['pos', 'Sell', ShoppingBag],
+            ['stock', 'Stock', Package],
+            ['more', 'More', Ellipsis],
+          ] as const
+        ).map(([id, t, Icon]) => (
           <button
             key={id}
-            className={mod === id ? 'active' : ''}
+            className={(id === 'more' ? menu : mod === id && !menu) ? 'active' : ''}
             onClick={() => (id === 'more' ? Menu(!menu) : go(id))}
           >
+            <Icon size={22} aria-hidden />
             {t}
           </button>
         ))}
@@ -553,6 +654,73 @@ export default function DukaApp() {
     </div>
   )
 }
+
+// Finds products, contacts and documents across the books and opens the right screen.
+function GlobalSearch({ p }: { p: ModuleProps }) {
+  const [q, Q] = useState('')
+  const [open, Open] = useState(false)
+  const term = q.trim().toLowerCase()
+  const hits = !term
+    ? []
+    : [
+        ...p.book.items
+          .filter((i) => (i.name + ' ' + (i.code || '')).toLowerCase().includes(term))
+          .slice(0, 5)
+          .map((i) => ({ id: i.id, kind: 'Product', text: i.name, go: 'pos' })),
+        ...p.book.contacts
+          .filter((c) => c.name.toLowerCase().includes(term))
+          .slice(0, 5)
+          .map((c) => ({ id: c.id, kind: c.role === 'supplier' ? 'Supplier' : 'Customer', text: c.name, go: 'contacts' })),
+        ...p.book.tx
+          .filter((t) => !t.void && ((t.no || '') + ' ' + (t.customer || '')).toLowerCase().includes(term))
+          .slice(-5)
+          .reverse()
+          .map((t) => ({
+            id: t.id,
+            kind: t.no,
+            text: `${t.customer || t.supplier || t.memo || t.type} · ${fmt(num(p.R.der[t.id]?.total ?? t.amount))}`,
+            go: t.type === 'sale' || t.type === 'creditnote' ? 'sales' : 'money',
+          })),
+      ]
+  return (
+    <div className="global-search">
+      <Search size={20} aria-hidden />
+      <input
+        type="search"
+        placeholder="Search sales, products, contacts…"
+        aria-label="Search"
+        value={q}
+        onChange={(e) => {
+          Q(e.target.value)
+          Open(true)
+        }}
+        onFocus={() => Open(true)}
+        onBlur={() => setTimeout(() => Open(false), 150)}
+      />
+      {open && term && (
+        <div className="popover search-results" role="listbox">
+          {hits.map((h) => (
+            <button
+              key={h.kind + h.id}
+              role="option"
+              aria-selected={false}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                Q('')
+                Open(false)
+                p.go(h.go)
+              }}
+            >
+              <span className="muted">{h.kind}</span> {h.text}
+            </button>
+          ))}
+          {!hits.length && <p className="muted">No matches.</p>}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function Auth() {
   const c = getSupabaseBrowserClient()
   const [mode, M] = useState('login'),
@@ -594,7 +762,8 @@ function Auth() {
     <div className="auth-page">
       <section className="auth-story">
         <a className="brand" href="/">
-          duka<span>books</span>
+          <BookOpen size={34} strokeWidth={2.2} aria-hidden />
+          Duka Books
         </a>
         <p className="eyebrow">LESS GUESSWORK. MORE CLARITY.</p>
         <h1>
@@ -815,179 +984,6 @@ function Account(p: ModuleProps & { user: User }) {
         >
           Cancel
         </Action>
-      </Panel>
-    </div>
-  )
-}
-function Home(p: ModuleProps & { lowStock: boolean }) {
-  const { book: b, R } = p
-  const nums = plNums(b, R, monthStart(), todayStr()),
-    cash = cashSum(b, (a) => balOf(R, a)),
-    stock = b.items.reduce((s, i) => s + (R.qty[i.id] || 0) * (R.avg[i.id] || 0), 0)
-  const days = Array.from({ length: 30 }, (_, i) => addDaysStr(todayStr(), i - 29))
-  const values = days.map((d) =>
-    b.tx
-      .filter((t) => !t.void && t.type === 'sale' && t.date === d)
-      .reduce((s, t) => s + (R.der[t.id]?.total || 0), 0),
-  )
-  const max = Math.max(...values, 1)
-  const tops = b.items
-    .map((i) => ({
-      ...i,
-      total: b.tx
-        .filter((t) => !t.void && t.type === 'sale')
-        .reduce(
-          (s, t) =>
-            s +
-            (t.lines || [])
-              .filter((l: any) => l.item === i.id)
-              .reduce((s: number, l: any) => s + l.qty * l.price, 0),
-          0,
-        ),
-    }))
-    .sort((a, b) => b.total - a.total)
-    .slice(0, 5)
-  return (
-    <div className="space-y-6">
-      <section className="overview-intro">
-        <div>
-          <p className="eyebrow">{b.sample ? 'SAMPLE BOOKS · EXPLICITLY LOADED' : 'A CLEARER PICTURE'}</p>
-          <h2>
-            Good business starts with
-            <br />
-            knowing your numbers.
-          </h2>
-          <p>Your sales, stock and money. One connected view.</p>
-        </div>
-        <button className="primary" onClick={() => p.go('pos')}>
-          ＋ Make a sale
-        </button>
-      </section>
-      <div className="metric-grid">
-        {[
-          ['Sales this month', nums.sales, 'Revenue recorded'],
-          ['Net profit', nums.net, 'After recorded expenses'],
-          ['Available funds', cash, 'Cash, M-Pesa & bank'],
-          ['Stock value', stock, 'Weighted-average cost'],
-        ].map(([t, v, s]) => (
-          <section className="metric card" key={t}>
-            <p>{t}</p>
-            <strong>{fmt(Number(v))}</strong>
-            <small>{s}</small>
-          </section>
-        ))}
-      </div>
-      {!b.items.length && (
-        <Panel title="Make this workspace yours">
-          <p>
-            Start with your products and opening balances. Your account begins with blank books; sample data
-            is never added automatically.
-          </p>
-          <div className="flex gap-3 flex-wrap">
-            <Action onClick={() => p.go('stock')}>Add your first product</Action>
-            <Action onClick={() => p.go('settings')}>Business setup / import backup</Action>
-          </div>
-        </Panel>
-      )}
-      <div className="dashboard-columns">
-        <Panel title="Sales · last 30 days">
-          <div className="sales-chart" aria-label="Daily sales chart">
-            {values.map((v, i) => (
-              <div
-                key={days[i]}
-                title={`${days[i]}: ${fmt(v)}`}
-                style={{ height: Math.max(2, (v / max) * 100) + '%' }}
-              />
-            ))}
-          </div>
-          <div className="flex justify-between muted text-xs">
-            <span>{days[0]}</span>
-            <span>{todayStr()}</span>
-          </div>
-        </Panel>
-        <Panel title="Business health">
-          <div className="health-row">
-            <span>Gross margin</span>
-            <strong>{nums.sales ? ((100 * nums.gp) / nums.sales).toFixed(1) : '0'}%</strong>
-          </div>
-          <div className="health-row">
-            <span>Customers owe you</span>
-            <strong>{fmt(Object.values(R.deb).reduce((s: number, n: any) => s + n, 0))}</strong>
-          </div>
-          <div className="health-row">
-            <span>You owe suppliers</span>
-            <strong>{fmt(Object.values(R.cred).reduce((s: number, n: any) => s + n, 0))}</strong>
-          </div>
-          <Action onClick={() => p.go('accounting')}>Explore all 25 reports →</Action>
-        </Panel>
-      </div>
-      <div className="dashboard-columns">
-        <Panel title="Top selling products">
-          {tops
-            .filter((i) => i.total > 0)
-            .map((i, j) => (
-              <div className="health-row" key={i.id}>
-                <span>
-                  <small className="mr-4 opacity-50">0{j + 1}</small>
-                  {i.name}
-                </span>
-                <strong>{fmt(i.total)}</strong>
-              </div>
-            ))}
-          {!tops.some((i) => i.total > 0) && (
-            <p className="muted">Your bestsellers will appear after your first sales.</p>
-          )}
-        </Panel>
-        <Panel title="Needs your attention">
-          {p.lowStock &&
-            b.items
-              .filter((i) => (R.qty[i.id] || 0) <= i.reorder)
-              .map((i) => (
-                <div className="health-row" key={i.id}>
-                  <span>{i.name}</span>
-                  <span className="warning">
-                    {R.qty[i.id] || 0} {i.unit} left
-                  </span>
-                </div>
-              ))}
-          {p.lowStock && !b.items.some((i) => (R.qty[i.id] || 0) <= i.reorder) && (
-            <p className="muted">No low-stock alerts right now.</p>
-          )}
-          {!p.lowStock && (
-            <p className="muted">
-              Low-stock alerts are included with Duka. Stock quantities remain available in Stockroom.
-            </p>
-          )}
-          {b.notes
-            .filter((n) => !n.done && n.due && n.due <= todayStr())
-            .map((n) => (
-              <p key={n.id}>
-                {n.text || n.note} · {n.due}
-              </p>
-            ))}
-          <Action onClick={() => p.go('notes')}>View reminders</Action>
-        </Panel>
-      </div>
-      <Panel title="Latest activity">
-        {b.tx
-          .slice(-6)
-          .reverse()
-          .map((t) => {
-            const [desc, total] = txDesc(b, t, R)
-            return (
-              <div key={t.id} className="health-row">
-                <span>
-                  {t.no} · {desc}
-                  <small className="block muted">
-                    {t.date}
-                    {t.void ? ' · Voided' : ''}
-                  </small>
-                </span>
-                <strong>{fmt(total || 0)}</strong>
-              </div>
-            )
-          })}
-        {!b.tx.length && <p className="muted">A clean slate. Your first transaction will appear here.</p>}
       </Panel>
     </div>
   )

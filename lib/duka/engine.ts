@@ -5,8 +5,8 @@ export const num = (v: any) => {
 }
 export const r2 = (n: number) => Math.round(n * 100) / 100
 export const n2 = (n: number) => r2(n).toLocaleString('en-KE', { maximumFractionDigits: 2 })
-export const fmt = (n: number) => `${n < 0 ? '-' : ''}KSh ${Math.abs(Math.round(n)).toLocaleString('en-KE')}`
-export const fmt2 = (n: number) => 'KSh ' + n2(n)
+export const fmt = (n: number) => `${n < 0 ? '-' : ''}KES ${Math.abs(Math.round(n)).toLocaleString('en-KE')}`
+export const fmt2 = (n: number) => 'KES ' + n2(n)
 export const qf = (n: number) => String(r2(n))
 export const uid = () => 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 export const ymd = (d: Date) =>
