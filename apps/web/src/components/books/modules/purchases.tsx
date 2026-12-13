@@ -1,6 +1,24 @@
 'use client';
 import { useMemo, useState } from 'react';
-import { Box, Btn, Empty, Err, In, Line, Row2, Seg, Sel, Stat, Stats, cents, fmt, num, qf, useB, useToast } from '../kit';
+import {
+  Box,
+  Btn,
+  Empty,
+  Err,
+  In,
+  Line,
+  Row2,
+  Seg,
+  Sel,
+  Stat,
+  Stats,
+  cents,
+  fmt,
+  num,
+  qf,
+  useB,
+  useToast,
+} from '../kit';
 import { useBooks } from '../provider';
 import { NameIn, TxList, supplierNames, usePayOpts, useSaveTx, useWhOpts } from '../shared';
 
@@ -26,31 +44,81 @@ function PurchaseForm() {
   const [cost, setCost] = useState('');
   const [lines, setLines] = useState<PLine[]>([]);
   const [err, setErr] = useState('');
-  if (!b.book.items.length) return <Box><Empty>{t('addProductsFirst')}</Empty></Box>;
+  if (!b.book.items.length)
+    return (
+      <Box>
+        <Empty>{t('addProductsFirst')}</Empty>
+      </Box>
+    );
   const it = b.book.items.find((i) => i.id === item) ?? b.book.items[0]!;
-  const unitOpts: [string, string][] = [['b', it.unit], ...it.packs.map((p, k): [string, string] => ['p' + k, `${p.name} (${qf(p.qty)} ${it.unit})`])];
+  const unitOpts: [string, string][] = [
+    ['b', it.unit],
+    ...it.packs.map((p, k): [string, string] => ['p' + k, `${p.name} (${qf(p.qty)} ${it.unit})`]),
+  ];
   const total = lines.reduce((a, l) => a + l.qty * l.cost, 0);
   return (
     <Box title={t('purch.record')}>
       <Row2>
         <NameIn id="psup" label={t('supplier')} value={sup} names={sups} onChange={setSup} />
-        <Sel id="pwh" label={t('purch.goodsTo')} value={wh} options={whOpts} onChange={(e) => setWh(e.target.value)} />
+        <Sel
+          id="pwh"
+          label={t('purch.goodsTo')}
+          value={wh}
+          options={whOpts}
+          onChange={(e) => setWh(e.target.value)}
+        />
       </Row2>
       <Row2>
-        <In id="pvr" label={t('purch.invNo')} maxLength={40} value={vref} onChange={(e) => setVref(e.target.value)} />
-        <In id="pvc" label={b.org.settings?.cuBill ? t('purch.cuRequired') : t('purch.cuOptional')} maxLength={40} value={vcu} onChange={(e) => setVcu(e.target.value)} />
+        <In
+          id="pvr"
+          label={t('purch.invNo')}
+          maxLength={40}
+          value={vref}
+          onChange={(e) => setVref(e.target.value)}
+        />
+        <In
+          id="pvc"
+          label={b.org.settings?.cuBill ? t('purch.cuRequired') : t('purch.cuOptional')}
+          maxLength={40}
+          value={vcu}
+          onChange={(e) => setVcu(e.target.value)}
+        />
       </Row2>
       <Seg name="ppay" label={t('purch.howPaid')} value={pay} options={payOpts} onChange={setPay} />
       <Row2>
-        <Sel id="pit" label={t('product')} value={it.id} options={b.book.items.map((i) => [i.id, i.name])} onChange={(e) => {
-          setItem(e.target.value);
-          setUnit('b');
-        }} />
-        <Sel id="pun" label={t('purch.buyingUnit')} value={unit} options={unitOpts} onChange={(e) => setUnit(e.target.value)} />
+        <Sel
+          id="pit"
+          label={t('product')}
+          value={it.id}
+          options={b.book.items.map((i) => [i.id, i.name])}
+          onChange={(e) => {
+            setItem(e.target.value);
+            setUnit('b');
+          }}
+        />
+        <Sel
+          id="pun"
+          label={t('purch.buyingUnit')}
+          value={unit}
+          options={unitOpts}
+          onChange={(e) => setUnit(e.target.value)}
+        />
       </Row2>
       <Row2>
-        <In id="pqt" label={t('purch.qtyOfUnit')} inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} />
-        <In id="pco" label={t('purch.costPerUnit')} inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} />
+        <In
+          id="pqt"
+          label={t('purch.qtyOfUnit')}
+          inputMode="decimal"
+          value={qty}
+          onChange={(e) => setQty(e.target.value)}
+        />
+        <In
+          id="pco"
+          label={t('purch.costPerUnit')}
+          inputMode="decimal"
+          value={cost}
+          onChange={(e) => setCost(e.target.value)}
+        />
       </Row2>
       <Btn
         onClick={() => {
@@ -80,7 +148,11 @@ function PurchaseForm() {
                 value={
                   <span className="flex items-center gap-2">
                     {fmt(l.qty * l.cost)}
-                    <Btn size="sm" kind="link" onClick={() => setLines((x) => x.filter((_, j) => j !== i))}>
+                    <Btn
+                      size="sm"
+                      kind="link"
+                      onClick={() => setLines((x) => x.filter((_, j) => j !== i))}
+                    >
                       {t('remove')}
                     </Btn>
                   </span>
@@ -160,9 +232,21 @@ export function Creditors() {
       </Box>
       {names.length && b.can('payments.create') ? (
         <Box title={t('purch.paySupplier')}>
-          <Sel id="spcu" label={t('supplier')} value={cur} options={names.map((k) => [k, `${k} (${fmt(b.R.cred[k]!)})`])} onChange={(e) => setWho(e.target.value)} />
+          <Sel
+            id="spcu"
+            label={t('supplier')}
+            value={cur}
+            options={names.map((k) => [k, `${k} (${fmt(b.R.cred[k]!)})`])}
+            onChange={(e) => setWho(e.target.value)}
+          />
           <Row2>
-            <In id="spam" label={t('amount')} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+            <In
+              id="spam"
+              label={t('amount')}
+              inputMode="decimal"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+            />
             <Seg name="spmt" label={t('paidBy')} value={pay} options={payOpts} onChange={setPay} />
           </Row2>
           <Err>{err}</Err>

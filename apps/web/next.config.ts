@@ -1,5 +1,6 @@
 import path from 'node:path';
 import type { NextConfig } from 'next';
+import { withSerwist } from '@serwist/turbopack';
 import createNextIntlPlugin from 'next-intl/plugin';
 
 const securityHeaders = [
@@ -28,4 +29,5 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default createNextIntlPlugin('./src/i18n/request.ts')(nextConfig);
+// withSerwist keeps esbuild (used to bundle the service worker) out of the server bundle.
+export default withSerwist(createNextIntlPlugin('./src/i18n/request.ts')(nextConfig));

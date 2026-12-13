@@ -30,17 +30,34 @@ export function useReceipt() {
       footer: t('receipt.thanks'),
     };
     if (tx.type === 'sale' || tx.type === 'creditnote') {
-      const total = b.R.der[tx.id]?.total ?? Math.round(tx.lines.reduce((a, l) => a + l.qty * l.price, 0));
+      const total =
+        b.R.der[tx.id]?.total ?? Math.round(tx.lines.reduce((a, l) => a + l.qty * l.price, 0));
       const notes: string[] = [t('receipt.paidBy', { pay: payName(b, t, tx.pay) })];
-      if (tx.type === 'sale' && tx.pay === 'cash' && extra.tendered != null && extra.tendered >= total) {
-        notes.push(t('receipt.tendered', { amount: c2(extra.tendered) }), t('receipt.change', { amount: c2(extra.tendered - total) }));
+      if (
+        tx.type === 'sale' &&
+        tx.pay === 'cash' &&
+        extra.tendered != null &&
+        extra.tendered >= total
+      ) {
+        notes.push(
+          t('receipt.tendered', { amount: c2(extra.tendered) }),
+          t('receipt.change', { amount: c2(extra.tendered - total) }),
+        );
       }
       if (tx.type === 'sale' && tx.cu) notes.push(t('receipt.cu', { no: tx.cu }));
       if (s.tax === 'vat') notes.push(t('receipt.vatIncluded'));
       return {
         ...base,
-        title: tx.type === 'sale' ? (tx.inv ? t('receipt.invoice') : t('receipt.sale')) : t('receipt.creditNote'),
-        customer: tx.customer && tx.customer !== 'Walk-in' ? t('receipt.customer', { who: tx.customer }) : undefined,
+        title:
+          tx.type === 'sale'
+            ? tx.inv
+              ? t('receipt.invoice')
+              : t('receipt.sale')
+            : t('receipt.creditNote'),
+        customer:
+          tx.customer && tx.customer !== 'Walk-in'
+            ? t('receipt.customer', { who: tx.customer })
+            : undefined,
         lines: tx.lines.map((l) => ({
           name: itemOf(b, l.item)?.name ?? l.item,
           qty: qf(l.qty),
@@ -77,7 +94,14 @@ export function ReceiptPanel({ data, onClose }: { data: ReceiptData; onClose: ()
     localStorage.setItem('duka-paper', String(w));
   };
   return (
-    <Box title={t('receipt.title', { no: data.no })} right={<Btn size="sm" onClick={onClose}>{t('close')}</Btn>}>
+    <Box
+      title={t('receipt.title', { no: data.no })}
+      right={
+        <Btn size="sm" onClick={onClose}>
+          {t('close')}
+        </Btn>
+      }
+    >
       <Seg
         name="paper"
         label={t('receipt.paper')}
@@ -88,7 +112,10 @@ export function ReceiptPanel({ data, onClose }: { data: ReceiptData; onClose: ()
         ]}
         onChange={(v) => pick(Number(v) as PaperWidth)}
       />
-      <pre data-testid="receipt-preview" className="overflow-x-auto rounded-lg border border-line bg-white p-2 font-mono text-[11px] leading-tight text-black">
+      <pre
+        data-testid="receipt-preview"
+        className="overflow-x-auto rounded-lg border border-line bg-white p-2 font-mono text-[11px] leading-tight text-black"
+      >
         {lines.join('\n')}
       </pre>
       <div className="flex flex-wrap gap-2">

@@ -136,7 +136,13 @@ export function Line({
   );
 }
 
-export function Pill({ kind = 'plain', children }: { kind?: 'ok' | 'low' | 'out' | 'plain'; children: ReactNode }) {
+export function Pill({
+  kind = 'plain',
+  children,
+}: {
+  kind?: 'ok' | 'low' | 'out' | 'plain';
+  children: ReactNode;
+}) {
   const c =
     kind === 'ok'
       ? 'bg-soft text-good'
@@ -160,7 +166,9 @@ export function Box({
   className?: string;
 }) {
   return (
-    <section className={`flex flex-col gap-3 rounded-xl border border-line bg-surface p-4 ${className}`}>
+    <section
+      className={`flex flex-col gap-3 rounded-xl border border-line bg-surface p-4 ${className}`}
+    >
       {title || right ? (
         <div className="flex items-center justify-between gap-2">
           {title ? <h2 className="font-display text-lg font-bold">{title}</h2> : <span />}
@@ -217,7 +225,10 @@ export function Btn({
   size = 'md',
   className = '',
   ...p
-}: ComponentProps<'button'> & { kind?: 'primary' | 'plain' | 'danger' | 'link'; size?: 'sm' | 'md' }) {
+}: ComponentProps<'button'> & {
+  kind?: 'primary' | 'plain' | 'danger' | 'link';
+  size?: 'sm' | 'md';
+}) {
   const k =
     kind === 'primary'
       ? 'bg-accent text-accent-ink border border-accent'
@@ -262,7 +273,11 @@ export function Sel({
   id,
   options,
   ...p
-}: ComponentProps<'select'> & { label: string; id: string; options: readonly (readonly [string, string])[] }) {
+}: ComponentProps<'select'> & {
+  label: string;
+  id: string;
+  options: readonly (readonly [string, string])[];
+}) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <label htmlFor={id} className="text-sm font-semibold">
@@ -312,7 +327,11 @@ export function ToastHost({ children }: { children: ReactNode }) {
       {children}
       <div className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col items-center gap-2 px-4">
         {list.map((x) => (
-          <div key={x.id} role="status" className="rounded-lg bg-ink px-4 py-2 text-sm text-surface shadow">
+          <div
+            key={x.id}
+            role="status"
+            className="rounded-lg bg-ink px-4 py-2 text-sm text-surface shadow"
+          >
             {x.msg}
           </div>
         ))}

@@ -53,7 +53,13 @@ function todayIn(tz: string): string {
 
 const SYNC_EVERY_MS = 20_000;
 
-export function BooksProvider({ session, children }: { session: SessionInfo; children: ReactNode }) {
+export function BooksProvider({
+  session,
+  children,
+}: {
+  session: SessionInfo;
+  children: ReactNode;
+}) {
   const org = session.orgId;
   const db = localDb();
   const txRows = useLiveQuery(() => db.tx.where('org').equals(org).toArray(), [org]);
@@ -134,7 +140,24 @@ export function BooksProvider({ session, children }: { session: SessionInfo; chi
       ready: !!device && cursor !== undefined && txRows !== undefined && recRows !== undefined,
       device,
     };
-  }, [assembled, orgRow, org, chart, R, rates, today, session, sync, pending, notices, rejected, cursor, txRows, recRows, device]);
+  }, [
+    assembled,
+    orgRow,
+    org,
+    chart,
+    R,
+    rates,
+    today,
+    session,
+    sync,
+    pending,
+    notices,
+    rejected,
+    cursor,
+    txRows,
+    recRows,
+    device,
+  ]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

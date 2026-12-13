@@ -43,6 +43,12 @@ pnpm --filter @duka/web build && pnpm --filter @duka/web e2e   # Playwright, des
 - **Property tests** generate random valid transaction streams, entered in random order, and check that every entry balances, the trial balance, balance sheet and cash flow differences are 0, and stock value matches the inventory account.
 - **Database tests** (`supabase/tests`) run every migration on an in-process Postgres and attack it: cross-tenant reads and writes, editing or deleting entries, posting into a closed period, unbalanced journals, role permissions.
 
+## How the app works
+
+- **On the device:** `/home` is the books workspace. Each business's entries and master records live in the browser (IndexedDB), the ledger replays them there, and every screen and report works offline. The service worker keeps the app shell. Module screens are `/home#pos`, `/home#stock`, `/home#reports/pl` and so on.
+- **Sync:** `POST /api/sync` pushes what the device queued and pulls what changed. The server re-checks each entry (stock, credit limit, KRA CU number, period lock) and returns refusals the app shows. Offline sales use the device's number series (`S-T2-0001`).
+- **Text:** English and Swahili in `apps/web/messages/{en,sw}.json` and `{en,sw}.books.json` (the books screens, under the `b` namespace).
+
 ## Environment variables
 
 See [.env.example](.env.example). Secrets only ever come from the environment or the host's secret store.

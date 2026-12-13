@@ -2,11 +2,31 @@
 import type { Bom } from '@duka/ledger';
 import { useState } from 'react';
 import { saveRecord } from '@/lib/local/sync';
-import { Box, Btn, ConfirmBtn, Empty, Err, Fold, In, Line, Muted, Row2, Row3, Sel, cents, fmt, num, qf, useB, useToast } from '../kit';
+import {
+  Box,
+  Btn,
+  ConfirmBtn,
+  Empty,
+  Err,
+  Fold,
+  In,
+  Line,
+  Muted,
+  Row2,
+  Row3,
+  Sel,
+  cents,
+  fmt,
+  num,
+  qf,
+  useB,
+  useToast,
+} from '../kit';
 import { useBooks, type Books } from '../provider';
 import { TxList, newId, useSaveTx, useWhOpts } from '../shared';
 
-const bomCost = (b: Books, x: Bom) => x.comps.reduce((a, c) => a + c.qty * (b.R.avg[c.item] ?? 0), 0) + x.labour + x.overhead;
+const bomCost = (b: Books, x: Bom) =>
+  x.comps.reduce((a, c) => a + c.qty * (b.R.avg[c.item] ?? 0), 0) + x.labour + x.overhead;
 
 /** Recipes (bills of materials) and production runs (prototype viewMake). */
 export function Make() {
@@ -24,7 +44,14 @@ export function Make() {
   const [mkl, setMkl] = useState('');
   const [mkh, setMkh] = useState('');
   const [err, setErr] = useState('');
-  const [nb, setNb] = useState({ out: itemOpts[0]?.[0] ?? '', qty: '', mat: itemOpts[0]?.[0] ?? '', mq: '', labour: '', overhead: '' });
+  const [nb, setNb] = useState({
+    out: itemOpts[0]?.[0] ?? '',
+    qty: '',
+    mat: itemOpts[0]?.[0] ?? '',
+    mq: '',
+    labour: '',
+    overhead: '',
+  });
   const [comps, setComps] = useState<{ item: string; qty: number }[]>([]);
   const [bErr, setBErr] = useState('');
   const item = (id: string) => b.book.items.find((i) => i.id === id);
@@ -41,7 +68,10 @@ export function Make() {
             <details key={x.id} className="border-t border-line py-2 first:border-0">
               <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2">
                 <span>
-                  {o?.name ?? '?'} <span className="text-xs text-muted">{t('make.perBatch', { n: qf(x.outQty) })}</span>
+                  {o?.name ?? '?'}{' '}
+                  <span className="text-xs text-muted">
+                    {t('make.perBatch', { n: qf(x.outQty) })}
+                  </span>
                 </span>
                 <b>{t('make.each', { cost: fmt(bomCost(b, x) / x.outQty) })}</b>
               </summary>
@@ -54,7 +84,10 @@ export function Make() {
                 <Line value={fmt(x.labour + x.overhead)}>{t('make.labourOverhead')}</Line>
                 <Muted>{t('make.costHint')}</Muted>
                 {can ? (
-                  <ConfirmBtn again={t('tapAgain')} onConfirm={() => void saveRecord(b.orgId, 'bom', x, { deleted: true })}>
+                  <ConfirmBtn
+                    again={t('tapAgain')}
+                    onConfirm={() => void saveRecord(b.orgId, 'bom', x, { deleted: true })}
+                  >
                     {t('make.deleteRecipe')}
                   </ConfirmBtn>
                 ) : null}
@@ -65,26 +98,75 @@ export function Make() {
       </Box>
       {bm && can ? (
         <Box title={t('make.record')}>
-          <Sel id="mkb" label={t('make.recipe')} value={bm.id} onChange={(e) => setMkb(e.target.value)} options={b.boms.map((x) => [x.id, item(x.out)?.name ?? '?'])} />
+          <Sel
+            id="mkb"
+            label={t('make.recipe')}
+            value={bm.id}
+            onChange={(e) => setMkb(e.target.value)}
+            options={b.boms.map((x) => [x.id, item(x.out)?.name ?? '?'])}
+          />
           <Row2>
-            <In id="mkn" label={t('make.batches')} inputMode="decimal" value={mkn} onChange={(e) => setMkn(e.target.value)} />
-            <Sel id="mkw" label={t('location')} value={mkw} onChange={(e) => setMkw(e.target.value)} options={whOpts} />
+            <In
+              id="mkn"
+              label={t('make.batches')}
+              inputMode="decimal"
+              value={mkn}
+              onChange={(e) => setMkn(e.target.value)}
+            />
+            <Sel
+              id="mkw"
+              label={t('location')}
+              value={mkw}
+              onChange={(e) => setMkw(e.target.value)}
+              options={whOpts}
+            />
           </Row2>
           <div>
             {bm.comps.map((c, i) => {
               const need = c.qty * n,
                 have = b.R.stock[c.item]?.[mkw] ?? 0;
               return (
-                <Line key={i} value={<span className={need > have + 1e-9 ? 'text-bad' : ''}>{qf(need)} {item(c.item)?.unit} <span className="text-xs text-muted">({t('make.have', { qty: qf(have) })})</span></span>}>
+                <Line
+                  key={i}
+                  value={
+                    <span className={need > have + 1e-9 ? 'text-bad' : ''}>
+                      {qf(need)} {item(c.item)?.unit}{' '}
+                      <span className="text-xs text-muted">
+                        ({t('make.have', { qty: qf(have) })})
+                      </span>
+                    </span>
+                  }
+                >
                   {item(c.item)?.name}
                 </Line>
               );
             })}
           </div>
           <Row3>
-            <In id="mko" label={t('make.goodOutput')} inputMode="decimal" placeholder={qf(bm.outQty * n)} value={mko} onChange={(e) => setMko(e.target.value)} />
-            <In id="mkl" label={t('make.labour')} inputMode="decimal" placeholder={qf((bm.labour * n) / 100)} value={mkl} onChange={(e) => setMkl(e.target.value)} />
-            <In id="mkh" label={t('make.overhead')} inputMode="decimal" placeholder={qf((bm.overhead * n) / 100)} value={mkh} onChange={(e) => setMkh(e.target.value)} />
+            <In
+              id="mko"
+              label={t('make.goodOutput')}
+              inputMode="decimal"
+              placeholder={qf(bm.outQty * n)}
+              value={mko}
+              onChange={(e) => setMko(e.target.value)}
+            />
+            <In
+              id="mkl"
+              label={t('make.labour')}
+              inputMode="decimal"
+              placeholder={qf((bm.labour * n) / 100)}
+              value={mkl}
+              onChange={(e) => setMkl(e.target.value)}
+            />
+            <In
+              id="mkh"
+              label={t('make.overhead')}
+              inputMode="decimal"
+              placeholder={qf((bm.overhead * n) / 100)}
+              value={mkh}
+              onChange={(e) => setMkh(e.target.value)}
+            />
           </Row3>
           <Muted>{t('make.scrapHint')}</Muted>
           <Err>{err}</Err>
@@ -97,8 +179,20 @@ export function Make() {
               const ov = mkh === '' ? bm.overhead * n : cents(mkh);
               if (!(out > 0)) return setErr(t('make.outputAbove0'));
               if (!(lab >= 0) || !(ov >= 0)) return setErr(t('make.noNegative'));
-              const mats = bm.comps.map((c) => ({ item: c.item, qty: Math.round(c.qty * n * 1000) / 1000 }));
-              const r = await save(b.today, { type: 'produce', wh: mkw, bom: bm.id, out: bm.out, outQty: out, mats, labour: Math.round(lab), overhead: Math.round(ov) });
+              const mats = bm.comps.map((c) => ({
+                item: c.item,
+                qty: Math.round(c.qty * n * 1000) / 1000,
+              }));
+              const r = await save(b.today, {
+                type: 'produce',
+                wh: mkw,
+                bom: bm.id,
+                out: bm.out,
+                outQty: out,
+                mats,
+                labour: Math.round(lab),
+                overhead: Math.round(ov),
+              });
               if (!r.ok) return setErr(r.error);
               setErr('');
               setMko('');
@@ -113,11 +207,35 @@ export function Make() {
       ) : null}
       {can && itemOpts.length ? (
         <Fold title={t('make.addRecipe')}>
-          <Sel id="bout" label={t('make.productMade')} value={nb.out} onChange={(e) => setNb({ ...nb, out: e.target.value })} options={itemOpts} />
-          <In id="bqty" label={t('make.unitsPerBatch')} inputMode="decimal" value={nb.qty} onChange={(e) => setNb({ ...nb, qty: e.target.value })} />
+          <Sel
+            id="bout"
+            label={t('make.productMade')}
+            value={nb.out}
+            onChange={(e) => setNb({ ...nb, out: e.target.value })}
+            options={itemOpts}
+          />
+          <In
+            id="bqty"
+            label={t('make.unitsPerBatch')}
+            inputMode="decimal"
+            value={nb.qty}
+            onChange={(e) => setNb({ ...nb, qty: e.target.value })}
+          />
           <Row3>
-            <Sel id="bmat" label={t('make.material')} value={nb.mat} onChange={(e) => setNb({ ...nb, mat: e.target.value })} options={itemOpts} />
-            <In id="bmq" label={t('qty')} inputMode="decimal" value={nb.mq} onChange={(e) => setNb({ ...nb, mq: e.target.value })} />
+            <Sel
+              id="bmat"
+              label={t('make.material')}
+              value={nb.mat}
+              onChange={(e) => setNb({ ...nb, mat: e.target.value })}
+              options={itemOpts}
+            />
+            <In
+              id="bmq"
+              label={t('qty')}
+              inputMode="decimal"
+              value={nb.mq}
+              onChange={(e) => setNb({ ...nb, mq: e.target.value })}
+            />
             <Btn
               className="self-end"
               onClick={() => {
@@ -132,13 +250,38 @@ export function Make() {
             </Btn>
           </Row3>
           {comps.map((c, i) => (
-            <Line key={i} value={<Btn size="sm" kind="link" onClick={() => setComps((x) => x.filter((_, j) => j !== i))}>{t('remove')}</Btn>}>
+            <Line
+              key={i}
+              value={
+                <Btn
+                  size="sm"
+                  kind="link"
+                  onClick={() => setComps((x) => x.filter((_, j) => j !== i))}
+                >
+                  {t('remove')}
+                </Btn>
+              }
+            >
               {item(c.item)?.name} × {qf(c.qty)} {item(c.item)?.unit}
             </Line>
           ))}
           <Row2>
-            <In id="blab" label={t('make.labourPerBatch')} inputMode="decimal" placeholder="0" value={nb.labour} onChange={(e) => setNb({ ...nb, labour: e.target.value })} />
-            <In id="bovh" label={t('make.overheadPerBatch')} inputMode="decimal" placeholder="0" value={nb.overhead} onChange={(e) => setNb({ ...nb, overhead: e.target.value })} />
+            <In
+              id="blab"
+              label={t('make.labourPerBatch')}
+              inputMode="decimal"
+              placeholder="0"
+              value={nb.labour}
+              onChange={(e) => setNb({ ...nb, labour: e.target.value })}
+            />
+            <In
+              id="bovh"
+              label={t('make.overheadPerBatch')}
+              inputMode="decimal"
+              placeholder="0"
+              value={nb.overhead}
+              onChange={(e) => setNb({ ...nb, overhead: e.target.value })}
+            />
           </Row2>
           <Err>{bErr}</Err>
           <Btn
@@ -151,7 +294,14 @@ export function Make() {
               const labour = nb.labour === '' ? 0 : cents(nb.labour),
                 overhead = nb.overhead === '' ? 0 : cents(nb.overhead);
               if (!(labour >= 0) || !(overhead >= 0)) return setBErr(t('make.noNegative'));
-              void saveRecord(b.orgId, 'bom', { id: newId(), out: nb.out, outQty: q, comps, labour, overhead });
+              void saveRecord(b.orgId, 'bom', {
+                id: newId(),
+                out: nb.out,
+                outQty: q,
+                comps,
+                labour,
+                overhead,
+              });
               setComps([]);
               setNb({ ...nb, qty: '', labour: '', overhead: '' });
               setBErr('');

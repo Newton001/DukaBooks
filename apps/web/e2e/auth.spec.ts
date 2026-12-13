@@ -68,7 +68,7 @@ test('sign up with email, confirm, and set up the business', async ({ page }) =>
   await expect(page).toHaveURL(/\/home$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Welcome, Wanjiru Kamau');
   await expect(page.getByTestId('org-name')).toHaveText('Mama Mboga Shop');
-  await expect(page.getByRole('listitem').first()).toContainText('done');
+  await expect(page.getByTestId('start-here').getByRole('listitem').first()).toContainText('done');
 });
 
 test('the owner invites a cashier by phone', async ({ page }) => {
@@ -103,7 +103,12 @@ test('the cashier joins with the link and sees only what a cashier may', async (
   await expect(page).toHaveURL(new RegExp(path + '$'));
   await page.getByRole('button', { name: 'Join' }).click();
   await expect(page).toHaveURL(/\/home$/);
-  await expect(page.getByText('You are signed in as Cashier.')).toBeVisible();
+  await expect(page.getByText('Mama Mboga Shop · Cashier')).toBeVisible();
+  // a cashier sees the till but not payroll, accounting or business settings
+  const books = page.getByRole('navigation', { name: 'Modules' });
+  await expect(books.getByRole('link', { name: 'POS' })).toBeVisible();
+  for (const m of ['Payroll', 'Accounting', 'Business settings'])
+    await expect(books.getByRole('link', { name: m })).toHaveCount(0);
   const nav = page.getByRole('navigation', { name: 'Main' });
   await expect(nav.getByRole('link', { name: 'Audit log' })).toHaveCount(0);
   await expect(nav.getByRole('link', { name: 'Close a period' })).toHaveCount(0);

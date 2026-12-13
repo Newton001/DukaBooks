@@ -44,7 +44,8 @@ export function Home({ go }: { go: Go }) {
       tg += sg * (d.total - (d.cogs ?? 0));
     }
     if (days[x.date] != null) days[x.date]! += sg * d.total;
-    if (x.date >= ms) for (const l of x.lines) top[l.item] = (top[l.item] ?? 0) + sg * l.qty * l.price;
+    if (x.date >= ms)
+      for (const l of x.lines) top[l.item] = (top[l.item] ?? 0) + sg * l.qty * l.price;
   }
   const m = plNums(book, R, chart, ms, today);
   const cash = balanceOf(R, '1000');
@@ -85,21 +86,33 @@ export function Home({ go }: { go: Go }) {
     let g = 0;
     for (const x of book.tx)
       if (!x.void && x.type === 'sale' && x.date >= f && x.date <= to) g += R.der[x.id]?.total ?? 0;
-    due.push([t('home.totDue', { month: mname(lm), day: label(today.slice(0, 8) + '20') }), Math.round((g * book.settings.totRate) / 100)]);
+    due.push([
+      t('home.totDue', { month: mname(lm), day: label(today.slice(0, 8) + '20') }),
+      Math.round((g * book.settings.totRate) / 100),
+    ]);
   }
   if (book.settings.tax === 'vat') {
-    const v = runReport(book, 'tax', { from: f, to, timeZone: b.timeZone }, R) as { out?: number; inp?: number };
-    due.push([t('home.vatDue', { month: mname(lm), day: label(today.slice(0, 8) + '20') }), (v.out ?? 0) - (v.inp ?? 0)]);
+    const v = runReport(book, 'tax', { from: f, to, timeZone: b.timeZone }, R) as {
+      out?: number;
+      inp?: number;
+    };
+    due.push([
+      t('home.vatDue', { month: mname(lm), day: label(today.slice(0, 8) + '20') }),
+      (v.out ?? 0) - (v.inp ?? 0),
+    ]);
   }
-  for (const a of PAYROLL_LIABILITIES)
-    if (pay[a]! > 50) due.push([t(`home.payDue.${a}`), pay[a]!]);
+  for (const a of PAYROLL_LIABILITIES) if (pay[a]! > 50) due.push([t(`home.payDue.${a}`), pay[a]!]);
 
   const health = ratioNums(book, R, chart, addDays(today, -89), today);
   const X = (v: number | null) => (v == null ? t('na') : (Math.round(v * 100) / 100).toFixed(2));
 
   const blank = !book.items.length && !b.emps.length && !book.tx.length;
   const steps: [string, boolean, () => void][] = [
-    [t('home.step1'), !!(b.org.kra_pin || b.org.tax_regime !== 'none'), () => (location.href = location.pathname.replace(/\/home$/, '') + '/settings')],
+    [
+      t('home.step1'),
+      !!(b.org.kra_pin || b.org.tax_regime !== 'none'),
+      () => (location.href = location.pathname.replace(/\/home$/, '') + '/settings'),
+    ],
     [t('home.step2'), book.payaccs.length > 0 || b.reps.length > 0, () => go('accounting', 'pay')],
     [t('home.step3'), book.items.length > 0, () => go('stock')],
     [t('home.step4'), b.contacts.length > 0, () => go('contacts')],
@@ -117,7 +130,9 @@ export function Home({ go }: { go: Go }) {
   return (
     <>
       <header>
-        <h1 className="font-display text-2xl font-bold">{t('home.welcome', { name: b.userName })}</h1>
+        <h1 className="font-display text-2xl font-bold">
+          {t('home.welcome', { name: b.userName })}
+        </h1>
         <p className="text-sm text-muted">
           {b.org.name} · {t(`role.${b.role}`)}
         </p>
@@ -125,9 +140,12 @@ export function Home({ go }: { go: Go }) {
       {blank ? (
         <Box title={t('home.startHere')}>
           <Muted>{t('home.startIntro')}</Muted>
-          <ol className="flex flex-col">
+          <ol className="flex flex-col" data-testid="start-here">
             {steps.map(([s, done, act], i) => (
-              <li key={i} className="flex items-center justify-between gap-3 border-t border-line py-2 first:border-0">
+              <li
+                key={i}
+                className="flex items-center justify-between gap-3 border-t border-line py-2 first:border-0"
+              >
                 <span>
                   <b>{i + 1}.</b> {done ? <Pill kind="ok">{t('done')}</Pill> : null} {s}
                 </span>
@@ -147,15 +165,34 @@ export function Home({ go }: { go: Go }) {
         </Box>
       ) : null}
       <Stats>
-        <Stat k={t('home.salesToday')} v={fmt(tod)} sub={t('home.salesTodaySub', { n: tn, profit: fmt(tg) })} onClick={open('reports', 'sales')} />
-        <Stat k={t('home.monthProfit')} v={fmt(m.net)} warn={m.net < 0} sub={t('home.monthProfitSub', { sales: fmt(m.sales), exp: fmt(m.exp) })} onClick={open('reports', 'pl')} />
+        <Stat
+          k={t('home.salesToday')}
+          v={fmt(tod)}
+          sub={t('home.salesTodaySub', { n: tn, profit: fmt(tg) })}
+          onClick={open('reports', 'sales')}
+        />
+        <Stat
+          k={t('home.monthProfit')}
+          v={fmt(m.net)}
+          warn={m.net < 0}
+          sub={t('home.monthProfitSub', { sales: fmt(m.sales), exp: fmt(m.exp) })}
+          onClick={open('reports', 'pl')}
+        />
         <Stat
           k={t('home.money')}
           v={fmt(allCash)}
-          sub={t('home.moneySub', { cash: fmt(cash), mpesa: fmt(mp) }) + (Math.abs(bank) >= 50 ? ' · ' + t('home.bankOther', { bank: fmt(bank) }) : '')}
+          sub={
+            t('home.moneySub', { cash: fmt(cash), mpesa: fmt(mp) }) +
+            (Math.abs(bank) >= 50 ? ' · ' + t('home.bankOther', { bank: fmt(bank) }) : '')
+          }
           onClick={open('reports', 'bs')}
         />
-        <Stat k={t('home.stock')} v={fmt(stockVal)} sub={t('home.toReorder', { n: low.length })} onClick={open('stock')} />
+        <Stat
+          k={t('home.stock')}
+          v={fmt(stockVal)}
+          sub={t('home.toReorder', { n: low.length })}
+          onClick={open('stock')}
+        />
         <Stat
           k={t('home.owedToMe')}
           v={fmt(owed)}
@@ -163,13 +200,36 @@ export function Home({ go }: { go: Go }) {
           sub={overN ? t('home.overdue', { n: overN, amount: fmt(over) }) : t('home.noneOverdue')}
           onClick={open('reports', 'ar')}
         />
-        <Stat k={t('home.iOwe')} v={fmt(owe + payTot)} sub={t('home.iOweSub', { sup: fmt(owe) }) + (payTot ? ' · ' + t('home.payroll', { amount: fmt(payTot) }) : '')} onClick={open('reports', 'ap')} />
+        <Stat
+          k={t('home.iOwe')}
+          v={fmt(owe + payTot)}
+          sub={
+            t('home.iOweSub', { sup: fmt(owe) }) +
+            (payTot ? ' · ' + t('home.payroll', { amount: fmt(payTot) }) : '')
+          }
+          onClick={open('reports', 'ap')}
+        />
       </Stats>
       <Box title={t('home.last30')} right={<span className="text-sm text-muted">{fmt(tot)}</span>}>
-        <svg viewBox="0 0 300 70" role="img" aria-label={t('home.chartLabel', { total: fmt(tot) })} className="block h-auto w-full">
+        <svg
+          viewBox="0 0 300 70"
+          role="img"
+          aria-label={t('home.chartLabel', { total: fmt(tot) })}
+          className="block h-auto w-full"
+        >
           {vals.map((v, i) => {
             const hh = Math.max(v > 0 ? 1.5 : 0, (v / mx) * 64);
-            return <rect key={i} x={i * bw + 1} y={68 - hh} width={bw - 2} height={hh} rx={1.5} className="fill-accent" />;
+            return (
+              <rect
+                key={i}
+                x={i * bw + 1}
+                y={68 - hh}
+                width={bw - 2}
+                height={hh}
+                rx={1.5}
+                className="fill-accent"
+              />
+            );
           })}
           <line x1="0" x2="300" y1="68.5" y2="68.5" className="stroke-line" />
         </svg>
@@ -198,10 +258,26 @@ export function Home({ go }: { go: Go }) {
         </Box>
       ) : null}
       {low.length ? (
-        <Box title={t('home.reorderSoon')} right={open('stock') ? <Btn size="sm" onClick={() => go('stock')}>{t('nav.stock')}</Btn> : null}>
+        <Box
+          title={t('home.reorderSoon')}
+          right={
+            open('stock') ? (
+              <Btn size="sm" onClick={() => go('stock')}>
+                {t('nav.stock')}
+              </Btn>
+            ) : null
+          }
+        >
           <div>
             {low.slice(0, 6).map((it) => (
-              <Line key={it.id} value={<Pill kind="low">{qf(R.qty[it.id] ?? 0)} {it.unit}</Pill>}>
+              <Line
+                key={it.id}
+                value={
+                  <Pill kind="low">
+                    {qf(R.qty[it.id] ?? 0)} {it.unit}
+                  </Pill>
+                }
+              >
                 {it.name}
               </Line>
             ))}
@@ -209,7 +285,16 @@ export function Home({ go }: { go: Go }) {
         </Box>
       ) : null}
       {notes.length ? (
-        <Box title={t('home.followUps')} right={open('notes') ? <Btn size="sm" onClick={() => go('notes')}>{t('nav.notes')}</Btn> : null}>
+        <Box
+          title={t('home.followUps')}
+          right={
+            open('notes') ? (
+              <Btn size="sm" onClick={() => go('notes')}>
+                {t('nav.notes')}
+              </Btn>
+            ) : null
+          }
+        >
           <div>
             {notes.slice(0, 5).map((n) => (
               <Line key={n.id} value={<span className="text-xs text-muted">{label(n.due)}</span>}>
@@ -219,12 +304,33 @@ export function Home({ go }: { go: Go }) {
           </div>
         </Box>
       ) : null}
-      <Box title={t('home.health')} right={open('reports') ? <Btn size="sm" onClick={() => go('reports', 'ratios')}>{t('home.allRatios')}</Btn> : null}>
+      <Box
+        title={t('home.health')}
+        right={
+          open('reports') ? (
+            <Btn size="sm" onClick={() => go('reports', 'ratios')}>
+              {t('home.allRatios')}
+            </Btn>
+          ) : null
+        }
+      >
         <div>
           <Line value={<b>{X(health.cur)}</b>}>{t('home.currentRatio')}</Line>
-          <Line value={<b>{health.gm == null ? t('na') : Math.round(health.gm * 10) / 10 + '%'}</b>}>{t('home.grossMargin')}</Line>
-          <Line value={<b>{health.dso == null ? t('na') : t('days', { n: Math.round(health.dso) })}</b>}>{t('home.debtorDays')}</Line>
-          <Line value={<b>{health.dio == null ? t('na') : t('days', { n: Math.round(health.dio) })}</b>}>{t('home.stockDays')}</Line>
+          <Line
+            value={<b>{health.gm == null ? t('na') : Math.round(health.gm * 10) / 10 + '%'}</b>}
+          >
+            {t('home.grossMargin')}
+          </Line>
+          <Line
+            value={<b>{health.dso == null ? t('na') : t('days', { n: Math.round(health.dso) })}</b>}
+          >
+            {t('home.debtorDays')}
+          </Line>
+          <Line
+            value={<b>{health.dio == null ? t('na') : t('days', { n: Math.round(health.dio) })}</b>}
+          >
+            {t('home.stockDays')}
+          </Line>
         </div>
       </Box>
     </>

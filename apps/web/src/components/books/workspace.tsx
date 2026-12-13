@@ -83,7 +83,11 @@ function Notices() {
   return (
     <section aria-label={t('notice.title')} className="flex flex-col gap-2">
       {b.rejected.map((x) => (
-        <div key={x.id} role="alert" className="rounded-lg border border-bad bg-surface p-3 text-sm">
+        <div
+          key={x.id}
+          role="alert"
+          className="rounded-lg border border-bad bg-surface p-3 text-sm"
+        >
           <b>{t('notice.rejected', { no: x.no || t(`tx.${x.type}`) })}</b>{' '}
           {x.rejected ? err(x.rejected.code, x.rejected.params) : null}
           <div className="mt-2 flex gap-2">
@@ -99,7 +103,11 @@ function Notices() {
       {b.notices
         .filter((n) => n.kind !== 'rejected')
         .map((n) => (
-          <div key={n.id} role="status" className="flex items-start justify-between gap-2 rounded-lg border border-warn bg-surface p-3 text-sm">
+          <div
+            key={n.id}
+            role="status"
+            className="flex items-start justify-between gap-2 rounded-lg border border-warn bg-surface p-3 text-sm"
+          >
             <span>
               {n.kind === 'conflict'
                 ? t('notice.conflict', { what: n.subject })
@@ -135,7 +143,9 @@ function Nav({ current, go }: { current: ModuleId; go: Go }) {
                 go(id);
               }}
               className={`inline-flex min-h-10 items-center whitespace-nowrap rounded-lg px-3 text-sm font-semibold ${
-                current === id ? 'bg-accent text-accent-ink' : 'text-muted hover:bg-soft hover:text-ink'
+                current === id
+                  ? 'bg-accent text-accent-ink'
+                  : 'text-muted hover:bg-soft hover:text-ink'
               }`}
             >
               {t(`nav.${id}`)}

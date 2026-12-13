@@ -1,5 +1,20 @@
 # Changelog
 
+## M2: Parity with the prototype, multi-user, online and offline (in progress)
+
+### Added
+
+- The books run on each device and sync: entries and master data live in the browser (IndexedDB), work with no signal, and sync through `/api/sync`. Offline sales are numbered from the device's own series (S-T2-0001). The server re-checks every entry (stock, credit limit, KRA CU number, period lock) and refused entries are shown with the reason, to retry or discard. Edits to the same record from two devices: the last one wins and the app says so.
+- Offline app shell (Serwist service worker).
+- Every prototype module, in English and Swahili: Home dashboard and Start here; POS with shifts per till, held tickets, change, pack sizes, price lists and salesmen; Sales with invoices, quotations, credit notes, empties and payments received (with withholding tax); Purchases and supplier payments; Expenses with tags; Stock with products, packs, prices, categories, returnable containers, opening stock, transfers, write-offs, vans (load, close, shortages), locations and import from .xlsx or .csv; Contacts with credit limits, terms, price lists, the intercompany flag and opening balances (one by one or pasted); Employees; Payroll with pay-outs and payslips; Manufacturing (recipes and production); Notes; Money (debtors, creditors, owner money, all entries with void); Accounting (chart of accounts, journals, payment accounts, salesmen, price lists, product categories); all 25 reports with PDF and Excel export carrying the business name, KRA PIN and logo; Business settings (details and logo, module switches, selling defaults, tax, controls, backup download and restore, including prototype backups).
+- Thermal receipts at 58 mm and 80 mm, by browser print or a Bluetooth ESC/POS printer.
+- Database: versioned master records, device number series, a change cursor, the server-written journal projection, six new permissions, and statutory rates confirmed on KRA and SHA pages (with source and date). 13 new database tests.
+- Tests: ledger schema, business-check and payroll tests (payroll reproduces the prototype to the cent); sync engine tests (offline numbering, reconnect, refusals, conflicts); file tests (Excel, CSV, PDF, receipts, backups); Playwright journeys for sign up → products → cash and M-Pesa sales → P&L, and an offline sale that syncs on reconnect.
+
+### Changed
+
+- `/home` is now the books workspace. Payroll needs the NSSF rates to be confirmed before it can calculate (see docs/decisions.md D26).
+
 ## M1: Accounts, organisations, security (2026-12-12)
 
 ### Added

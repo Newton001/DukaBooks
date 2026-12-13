@@ -1,6 +1,23 @@
 'use client';
 import { useState } from 'react';
-import { Box, Btn, Empty, Err, In, Line, Muted, Pill, Row2, Seg, Stat, Stats, cents, fmt, useB, useToast } from '../kit';
+import {
+  Box,
+  Btn,
+  Empty,
+  Err,
+  In,
+  Line,
+  Muted,
+  Pill,
+  Row2,
+  Seg,
+  Stat,
+  Stats,
+  cents,
+  fmt,
+  useB,
+  useToast,
+} from '../kit';
 import { useBooks } from '../provider';
 import { useSub } from '../route';
 import { TxList, ageOf, usePayOpts, useSaveTx } from '../shared';
@@ -51,16 +68,47 @@ function Owner() {
   const [pay, setPay] = useState('cash');
   const [date, setDate] = useState(b.today);
   const [err, setErr] = useState('');
-  if (!b.can('owner.money')) return <Box><Muted>{t('noPermission')}</Muted></Box>;
+  if (!b.can('owner.money'))
+    return (
+      <Box>
+        <Muted>{t('noPermission')}</Muted>
+      </Box>
+    );
   return (
     <Box title={t('money.owner')}>
       <Muted>{t('money.ownerHint')}</Muted>
-      <Seg name="oty" value={type} onChange={setType} options={[['capital', t('money.putIn')], ['drawings', t('money.takeOut')]]} />
+      <Seg
+        name="oty"
+        value={type}
+        onChange={setType}
+        options={[
+          ['capital', t('money.putIn')],
+          ['drawings', t('money.takeOut')],
+        ]}
+      />
       <Row2>
-        <In id="oam" label={t('amount')} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-        <Seg name="opy" label={t('money.through')} value={pay} options={payOpts} onChange={setPay} />
+        <In
+          id="oam"
+          label={t('amount')}
+          inputMode="decimal"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+        />
+        <Seg
+          name="opy"
+          label={t('money.through')}
+          value={pay}
+          options={payOpts}
+          onChange={setPay}
+        />
       </Row2>
-      <In id="odate" type="date" label={t('date')} value={date} onChange={(e) => setDate(e.target.value)} />
+      <In
+        id="odate"
+        type="date"
+        label={t('date')}
+        value={date}
+        onChange={(e) => setDate(e.target.value)}
+      />
       <Err>{err}</Err>
       <Btn
         kind="primary"

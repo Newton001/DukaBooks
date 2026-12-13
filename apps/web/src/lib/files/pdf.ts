@@ -23,13 +23,48 @@ export interface Brand {
 
 const HW: Record<string, number> = (() => {
   const w: Record<string, number> = {
-    ' ': 278, '!': 278, '"': 355, '#': 556, $: 556, '%': 889, '&': 667, "'": 191, '(': 333, ')': 333,
-    '*': 389, '+': 584, ',': 278, '-': 333, '.': 278, '/': 278, ':': 278, ';': 278, '<': 584, '=': 584,
-    '>': 584, '?': 556, '@': 1015, '[': 278, '\\': 278, ']': 278, '^': 469, _: 556, '`': 333, '{': 334,
-    '|': 260, '}': 334, '~': 584,
+    ' ': 278,
+    '!': 278,
+    '"': 355,
+    '#': 556,
+    $: 556,
+    '%': 889,
+    '&': 667,
+    "'": 191,
+    '(': 333,
+    ')': 333,
+    '*': 389,
+    '+': 584,
+    ',': 278,
+    '-': 333,
+    '.': 278,
+    '/': 278,
+    ':': 278,
+    ';': 278,
+    '<': 584,
+    '=': 584,
+    '>': 584,
+    '?': 556,
+    '@': 1015,
+    '[': 278,
+    '\\': 278,
+    ']': 278,
+    '^': 469,
+    _: 556,
+    '`': 333,
+    '{': 334,
+    '|': 260,
+    '}': 334,
+    '~': 584,
   };
-  const up = [667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611];
-  const lo = [556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500];
+  const up = [
+    667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667,
+    611, 722, 667, 944, 667, 667, 611,
+  ];
+  const lo = [
+    556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500,
+    278, 556, 500, 722, 500, 500, 500,
+  ];
   for (let i = 0; i < 26; i++) {
     w[String.fromCharCode(65 + i)] = up[i]!;
     w[String.fromCharCode(97 + i)] = lo[i]!;
@@ -38,14 +73,20 @@ const HW: Record<string, number> = (() => {
   return w;
 })();
 
-const WIN: Record<string, string> = { '’': '\x92', '‘': '\x91', '–': '\x96', '—': '\x97', '·': '\xb7', '×': '\xd7' };
+const WIN: Record<string, string> = {
+  '’': '\x92',
+  '‘': '\x91',
+  '–': '\x96',
+  '—': '\x97',
+  '·': '\xb7',
+  '×': '\xd7',
+};
 
 export function pdfText(s: unknown): string {
   return String(s)
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/[^\x00-\xff]/g, (c) => WIN[c] ?? '?')
-    // eslint-disable-next-line no-control-regex
     .replace(/[\x00-\x1f]/g, ' ');
 }
 const tw = (s: unknown, size: number, bold: boolean) => {
@@ -67,7 +108,11 @@ type Op =
   | ['line', number, number, number, number, number, number[]]
   | ['img', number, number, number, number];
 
-export function makePdf(rep: PdfDoc, meta: Brand, generated = new Date().toISOString().slice(0, 10)): Uint8Array {
+export function makePdf(
+  rep: PdfDoc,
+  meta: Brand,
+  generated = new Date().toISOString().slice(0, 10),
+): Uint8Array {
   const cols = rep.cols,
     rows = rep.rows,
     wide = cols.length > 4;
@@ -132,7 +177,9 @@ export function makePdf(rep: PdfDoc, meta: Brand, generated = new Date().toISOSt
         ops.push(['text', x0, ty + 9, 'KRA PIN: ' + meta.pin, 9, true, [0.25, 0.25, 0.25]]);
         ty += 12;
       }
-      const ad = [meta.address, meta.phone ? 'Tel ' + meta.phone : ''].filter(Boolean).join('   |   ');
+      const ad = [meta.address, meta.phone ? 'Tel ' + meta.phone : '']
+        .filter(Boolean)
+        .join('   |   ');
       if (ad) {
         ops.push(['text', x0, ty + 8, ad, 8.5, false, [0.38, 0.38, 0.38]]);
         ty += 11;
@@ -156,7 +203,15 @@ export function makePdf(rep: PdfDoc, meta: Brand, generated = new Date().toISOSt
     let x = M;
     cols.forEach((c, i) => {
       const tx = fitc(c.t, w[i]!, true);
-      ops.push(['text', c.a === 'l' ? x + 5 : x + w[i]! - 5 - tw(tx, fs, true), t + lh - 3, tx, fs, true, [1, 1, 1]]);
+      ops.push([
+        'text',
+        c.a === 'l' ? x + 5 : x + w[i]! - 5 - tw(tx, fs, true),
+        t + lh - 3,
+        tx,
+        fs,
+        true,
+        [1, 1, 1],
+      ]);
       x += w[i]!;
     });
     t += lh + 2;
@@ -207,7 +262,15 @@ export function makePdf(rep: PdfDoc, meta: Brand, generated = new Date().toISOSt
   }
   const n = pages.length;
   pages.forEach((p, i) => {
-    p.push(['text', M, PH - 14, `Duka Books  |  ${meta.shop}  |  generated ${generated}`, 8, false, [0.45, 0.45, 0.45]]);
+    p.push([
+      'text',
+      M,
+      PH - 14,
+      `Duka Books  |  ${meta.shop}  |  generated ${generated}`,
+      8,
+      false,
+      [0.45, 0.45, 0.45],
+    ]);
     const pg = `Page ${i + 1} of ${n}`;
     p.push(['text', PW - M - tw(pg, 8, false), PH - 14, pg, 8, false, [0.45, 0.45, 0.45]]);
   });
@@ -232,9 +295,12 @@ export function makePdf(rep: PdfDoc, meta: Brand, generated = new Date().toISOSt
   for (const p of pages) {
     let s = '';
     for (const o of p) {
-      if (o[0] === 'rect') s += `${o[5].map(f).join(' ')} rg ${f(o[1])} ${f(PH - o[2] - o[4])} ${f(o[3])} ${f(o[4])} re f\n`;
-      else if (o[0] === 'img') s += `q ${f(o[3])} 0 0 ${f(o[4])} ${f(o[1])} ${f(PH - o[2] - o[4])} cm /Im1 Do Q\n`;
-      else if (o[0] === 'line') s += `${o[6].map(f).join(' ')} RG ${f(o[5])} w ${f(o[1])} ${f(PH - o[2])} m ${f(o[3])} ${f(PH - o[4])} l S\n`;
+      if (o[0] === 'rect')
+        s += `${o[5].map(f).join(' ')} rg ${f(o[1])} ${f(PH - o[2] - o[4])} ${f(o[3])} ${f(o[4])} re f\n`;
+      else if (o[0] === 'img')
+        s += `q ${f(o[3])} 0 0 ${f(o[4])} ${f(o[1])} ${f(PH - o[2] - o[4])} cm /Im1 Do Q\n`;
+      else if (o[0] === 'line')
+        s += `${o[6].map(f).join(' ')} RG ${f(o[5])} w ${f(o[1])} ${f(PH - o[2])} m ${f(o[3])} ${f(PH - o[4])} l S\n`;
       else if (o[3] !== '')
         s += `BT /${o[5] ? 'F2' : 'F1'} ${f(o[4])} Tf ${o[6].map(f).join(' ')} rg ${f(o[1])} ${f(PH - o[2])} Td (${esc(o[3])}) Tj ET\n`;
     }

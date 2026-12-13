@@ -21,7 +21,6 @@ export interface Sheet {
 const xmlEsc = (s: unknown) =>
   String(s)
     .replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
-    // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
 
 function colName(i: number): string {
@@ -38,7 +37,10 @@ function colName(i: number): string {
 const numOf = (x: string) =>
   /^-?\d[\d,]*(\.\d+)?$/.test(x) ? parseFloat(x.replace(/,/g, '')) : null;
 
-export function makeXlsx(sheets: Sheet[], generated = new Date().toISOString().slice(0, 10)): Uint8Array {
+export function makeXlsx(
+  sheets: Sheet[],
+  generated = new Date().toISOString().slice(0, 10),
+): Uint8Array {
   const enc = new TextEncoder();
   const xfs: [number, number, number, number, string][] = [];
   const xk: Record<string, number> = {};
@@ -57,7 +59,11 @@ export function makeXlsx(sheets: Sheet[], generated = new Date().toISOString().s
     wbRels = '',
     ctSheets = '';
   sheets.forEach((sh, si) => {
-    let nm = sh.name.replace(/[[\]:*?/\\]/g, ' ').trim().slice(0, 31) || 'Sheet' + (si + 1);
+    let nm =
+      sh.name
+        .replace(/[[\]:*?/\\]/g, ' ')
+        .trim()
+        .slice(0, 31) || 'Sheet' + (si + 1);
     const base = nm;
     let n = 2;
     while (names[nm.toLowerCase()]) nm = base.slice(0, 28) + ' ' + n++;
@@ -105,7 +111,12 @@ export function makeXlsx(sheets: Sheet[], generated = new Date().toISOString().s
             const len = String(v).length;
             if (len > widths[i]!) widths[i] = len;
             if (nv != null)
-              return cell(r, i, nv, xf(bold ? 1 : 0, 0, border, Number.isInteger(nv) ? 164 : 165, 'right'));
+              return cell(
+                r,
+                i,
+                nv,
+                xf(bold ? 1 : 0, 0, border, Number.isInteger(nv) ? 164 : 165, 'right'),
+              );
             return cell(r, i, v, xf(bold ? 1 : 0, 0, border, 0, c.a === 'l' ? 'left' : 'right'));
           })
           .join('') +
@@ -117,7 +128,10 @@ export function makeXlsx(sheets: Sheet[], generated = new Date().toISOString().s
       `<sheetViews><sheetView workbookViewId="0"${si === 0 ? ' tabSelected="1"' : ''}><pane ySplit="${HR}" topLeftCell="A${HR + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` +
       '<sheetFormatPr defaultRowHeight="15"/><cols>' +
       widths
-        .map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${Math.min(60, Math.max(10, w + 2))}" customWidth="1"/>`)
+        .map(
+          (w, i) =>
+            `<col min="${i + 1}" max="${i + 1}" width="${Math.min(60, Math.max(10, w + 2))}" customWidth="1"/>`,
+        )
         .join('') +
       `</cols><sheetData>${xml}</sheetData><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${wide ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/></worksheet>`;
     sheetFiles.push({ name: `xl/worksheets/sheet${si + 1}.xml`, data: enc.encode(sx) });

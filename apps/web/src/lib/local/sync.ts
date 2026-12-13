@@ -32,6 +32,7 @@ const BATCH = 200;
 const PENDING_SEQ = 1e12;
 const running = new Map<string, Promise<SyncState>>();
 const again = new Map<string, Promise<SyncState>>();
+const againWith = new Map<string, typeof fetch>();
 const listeners = new Set<(org: string, s: SyncState) => void>();
 
 export function onSyncState(fn: (org: string, s: SyncState) => void): () => void {
@@ -65,11 +66,12 @@ export function syncNow(org: string, fetcher: typeof fetch = fetch): Promise<Syn
   const cur = running.get(org);
   if (cur) {
     // a change made while a round is in flight goes out in one more round right after it
+    againWith.set(org, fetcher);
     let next = again.get(org);
     if (!next) {
       next = cur.then(() => {
         again.delete(org);
-        return syncNow(org, fetcher);
+        return syncNow(org, againWith.get(org) ?? fetcher);
       });
       again.set(org, next);
     }
@@ -149,11 +151,16 @@ async function apply(org: string, sent: OutItem[], body: SyncResponse) {
     for (const r of body.results.tx) {
       const local = await db.tx.get([org, r.id]);
       if (r.ok) {
-        if (local) await db.tx.put({ ...local, no: r.no, seq: r.seq, pending: false, rejected: undefined });
+        if (local)
+          await db.tx.put({ ...local, no: r.no, seq: r.seq, pending: false, rejected: undefined });
         await done('tx', r.id);
       } else if (r.code !== 'SERVER') {
         if (local) {
-          await db.tx.put({ ...local, pending: false, rejected: { code: r.code, params: r.params } });
+          await db.tx.put({
+            ...local,
+            pending: false,
+            rejected: { code: r.code, params: r.params },
+          });
           await addNotice(org, {
             kind: 'rejected',
             subject: local.no || local.type,
@@ -186,24 +193,46 @@ async function apply(org: string, sent: OutItem[], body: SyncResponse) {
         if (r.conflict)
           await addNotice(org, {
             kind: 'conflict',
-            subject: String((local?.data as { name?: string; text?: string })?.name ?? (local?.data as { text?: string })?.text ?? r.id),
+            subject: String(
+              (local?.data as { name?: string; text?: string })?.name ??
+                (local?.data as { text?: string })?.text ??
+                r.id,
+            ),
             code: r.kind,
           });
       } else if (r.code !== 'SERVER') {
         await done('rec', key);
         resync = true;
-        await addNotice(org, { kind: 'record-refused', subject: r.id, code: r.code, params: { kind: r.kind } });
+        await addNotice(org, {
+          kind: 'record-refused',
+          subject: r.id,
+          code: r.code,
+          params: { kind: r.kind },
+        });
       }
     }
 
     // pulled changes: the server copy wins, except records with an edit still queued here
     for (const t of body.pull.tx) {
       // a void still queued here keeps the entry voided on this device
-      const voidQueued = await db.outbox.where('[org+key]').equals([org, t.id]).filter((i) => i.type === 'void').count();
-      await db.tx.put({ ...t, org, pending: false, rejected: undefined, voided: t.voided || voidQueued > 0 });
+      const voidQueued = await db.outbox
+        .where('[org+key]')
+        .equals([org, t.id])
+        .filter((i) => i.type === 'void')
+        .count();
+      await db.tx.put({
+        ...t,
+        org,
+        pending: false,
+        rejected: undefined,
+        voided: t.voided || voidQueued > 0,
+      });
     }
     for (const r of body.pull.records) {
-      const queued = await db.outbox.where('[org+key]').equals([org, recordKey(r.kind, r.id)]).count();
+      const queued = await db.outbox
+        .where('[org+key]')
+        .equals([org, recordKey(r.kind, r.id)])
+        .count();
       if (!queued) await db.rec.put({ ...r, org, pending: false });
     }
     await setMeta(org, 'cursor', resync ? 0 : body.pull.rev);
@@ -267,8 +296,9 @@ export async function saveTx(
     ]);
   }
   const now = await db.tx.get([org, id]);
-  if (now && !now.no && !now.rejected) {
-    // no server number yet: number it from this device's own series so a receipt can be printed
+  if (opts.awaitNumber && now && !now.no && !now.rejected) {
+    // no server number in time (offline): number it from this device's own series so the receipt
+    // can be printed now. Entries that do not need a number at once get the server's when they sync.
     const no = await nextDeviceNo(org, type);
     if (no) {
       await db.transaction('rw', db.tx, db.outbox, async () => {
@@ -278,8 +308,8 @@ export async function saveTx(
           await db.outbox.update(item.n, { payload: { ...item.payload, no } });
       });
     }
-    if (!opts.awaitNumber) void syncNow(org, opts.fetcher);
   }
+  if (!opts.awaitNumber) void syncNow(org, opts.fetcher);
   return (await db.tx.get([org, id]))!;
 }
 
@@ -327,10 +357,10 @@ export async function retryRejected(org: string, id: string): Promise<void> {
 }
 
 /** Saves a master record on this device and queues it. Repeated edits before a sync are merged. */
-export async function saveRecord(
+export async function saveRecord<T extends { id: string }>(
   org: string,
   kind: string,
-  data: { id: string } & Record<string, unknown>,
+  data: T,
   opts: { deleted?: boolean } = {},
 ): Promise<void> {
   const db = localDb();

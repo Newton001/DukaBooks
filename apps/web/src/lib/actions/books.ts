@@ -13,7 +13,11 @@ const settingsSchema = z
     phone: z.string().max(20),
     address: z.string().max(120),
     logo: z
-      .object({ d: z.string().startsWith('data:image/jpeg;base64,').max(150_000), w: z.number().int().positive().max(400), h: z.number().int().positive().max(400) })
+      .object({
+        d: z.string().startsWith('data:image/jpeg;base64,').max(150_000),
+        w: z.number().int().positive().max(400),
+        h: z.number().int().positive().max(400),
+      })
       .nullable(),
     vatRate: z.number().min(0).max(100).nullable(),
     vatRed: z.number().min(0).max(100).nullable(),
@@ -45,13 +49,18 @@ export type OrgPatch = z.input<typeof patchSchema>;
 
 export async function saveOrgSettings(patch: OrgPatch): Promise<{ ok: true } | { error: string }> {
   const p = patchSchema.safeParse(patch);
-  if (!p.success) return { error: p.error.issues[0]?.path.join('.') === 'kra_pin' ? 'BAD_PIN' : 'INVALID' };
+  if (!p.success)
+    return { error: p.error.issues[0]?.path.join('.') === 'kra_pin' ? 'BAD_PIN' : 'INVALID' };
   const { org, settings, kra_pin, ...cols } = p.data;
   const sb = await createClient();
   const update: Record<string, unknown> = { ...cols };
   if (kra_pin !== undefined) update.kra_pin = kra_pin || null;
   if (settings) {
-    const { data: cur, error } = await sb.from('organizations').select('settings').eq('id', org).single();
+    const { data: cur, error } = await sb
+      .from('organizations')
+      .select('settings')
+      .eq('id', org)
+      .single();
     if (error) return { error: 'FORBIDDEN' };
     const merged: Record<string, unknown> = { ...(cur.settings as object) };
     for (const [k, v] of Object.entries(settings)) {

@@ -26,8 +26,9 @@ beforeAll(async () => {
   await addUser(db, CASHIER, 'cashier@m2.test');
   await addUser(db, OUTSIDER, 'outsider@m2.test');
   await addUser(db, ACCOUNTANT, 'acc@m2.test');
-  org = (await as<{ id: string }>(db, OWNER, `select public.create_organization('Duka M2') as id`))[0]!
-    .id;
+  org = (
+    await as<{ id: string }>(db, OWNER, `select public.create_organization('Duka M2') as id`)
+  )[0]!.id;
   await db.query(
     `insert into public.memberships (org_id, user_id, role) values ($1, $2, 'cashier'), ($1, $3, 'accountant')`,
     [org, CASHIER, ACCOUNTANT],
@@ -37,9 +38,11 @@ beforeAll(async () => {
 describe('device number series', () => {
   it('gives each device its own code, the same one every time', async () => {
     const reg = (who: string, d: string) =>
-      as<{ c: number }>(db, who, 'select public.register_device($1, $2, $3) c', [org, d, 'Till']).then(
-        (r) => r[0]!.c,
-      );
+      as<{ c: number }>(db, who, 'select public.register_device($1, $2, $3) c', [
+        org,
+        d,
+        'Till',
+      ]).then((r) => r[0]!.c);
     const a = await reg(OWNER, 'device-aaaa-1');
     const b = await reg(CASHIER, 'device-bbbb-2');
     expect([a, b]).toEqual([1, 2]);
@@ -63,7 +66,9 @@ describe('device number series', () => {
   });
 
   it('refuses the same offline number twice', async () => {
-    await expect(insertTx(OWNER, 'E-T1-0001', 'device-aaaa-1')).rejects.toThrow(/duplicate|unique/i);
+    await expect(insertTx(OWNER, 'E-T1-0001', 'device-aaaa-1')).rejects.toThrow(
+      /duplicate|unique/i,
+    );
   });
 
   it('moves the change cursor when an entry is voided', async () => {
@@ -79,7 +84,14 @@ describe('device number series', () => {
 });
 
 describe('master records', () => {
-  const put = (who: string, kind: string, id: string, data: object, base: number | null, del = false) =>
+  const put = (
+    who: string,
+    kind: string,
+    id: string,
+    data: object,
+    base: number | null,
+    del = false,
+  ) =>
     as<{ r: { version: number; conflict: boolean; replaced: { version: number } | null } }>(
       db,
       who,
@@ -103,9 +115,9 @@ describe('master records', () => {
     await expect(put(CASHIER, 'item', 'i2', { id: 'i2', name: 'Salt' }, null)).rejects.toThrow(
       /FORBIDDEN/,
     );
-    await expect(put(CASHIER, 'note', 'n1', { id: 'n1', text: 'Call Kamau' }, null)).resolves.toMatchObject(
-      { version: 1 },
-    );
+    await expect(
+      put(CASHIER, 'note', 'n1', { id: 'n1', text: 'Call Kamau' }, null),
+    ).resolves.toMatchObject({ version: 1 });
     await expect(put(OUTSIDER, 'note', 'n2', { id: 'n2', text: 'x' }, null)).rejects.toThrow(
       /FORBIDDEN/,
     );
@@ -114,9 +126,12 @@ describe('master records', () => {
 
   it('cannot be written directly, only through put_record', async () => {
     await expect(
-      as(db, OWNER, `insert into public.records (org_id, kind, id, data) values ($1, 'item', 'z', '{}')`, [
-        org,
-      ]),
+      as(
+        db,
+        OWNER,
+        `insert into public.records (org_id, kind, id, data) values ($1, 'item', 'z', '{}')`,
+        [org],
+      ),
     ).rejects.toThrow(/permission denied/);
   });
 
@@ -187,7 +202,10 @@ describe('journal projection', () => {
         db,
         null,
         `select public.replace_journal($1, true, null, $2)`,
-        [org, JSON.stringify([{ tx: t!.id, n: 1, date: '2026-12-01', acc: '6000', dr: 100, cr: 0 }])],
+        [
+          org,
+          JSON.stringify([{ tx: t!.id, n: 1, date: '2026-12-01', acc: '6000', dr: 100, cr: 0 }]),
+        ],
         'service_role',
       ),
     ).rejects.toThrow(/UNBALANCED/);

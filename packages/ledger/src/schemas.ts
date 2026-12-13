@@ -10,7 +10,6 @@ import { z } from 'zod';
 const cents = z.number().int().min(0).max(1e13);
 const signedCents = z.number().int().min(-1e13).max(1e13);
 const qty = z.number().finite().gt(0).max(1e9);
-const signedQty = z.number().finite().min(-1e9).max(1e9);
 const id = z.string().min(1).max(64);
 const name = z.string().trim().min(1).max(120);
 const optText = (n: number) => z.string().max(n).optional();
@@ -41,8 +40,8 @@ export const payrollLineSchema = z.object({
 
 const bodies = [
   z.object({ type: z.literal('opening'), wh: id, lines: z.array(costLine).min(1).max(500) }),
-  z.object({ type: z.literal('capital'), pay, amount: cents.positive() }),
-  z.object({ type: z.literal('drawings'), pay, amount: cents.positive() }),
+  z.object({ type: z.literal('capital'), pay, amount: cents }),
+  z.object({ type: z.literal('drawings'), pay, amount: cents }),
   z.object({
     type: z.literal('purchase'),
     wh: id,
@@ -78,7 +77,7 @@ const bodies = [
     type: z.literal('openbal'),
     party: z.enum(['customer', 'supplier']),
     name,
-    amount: cents.positive(),
+    amount: cents,
   }),
   z.object({
     type: z.literal('vanclose'),
@@ -94,11 +93,11 @@ const bodies = [
     wht: cents.optional(),
     pay,
   }),
-  z.object({ type: z.literal('supplierpay'), supplier: name, amount: cents.positive(), pay }),
+  z.object({ type: z.literal('supplierpay'), supplier: name, amount: cents, pay }),
   z.object({
     type: z.literal('expense'),
     cat: z.enum(['rent', 'wages', 'power', 'transport', 'licence', 'airtime', 'other']),
-    amount: cents.positive(),
+    amount: cents,
     pay,
     note: optText(140),
     tag: optText(40),
@@ -133,8 +132,8 @@ const bodies = [
     month: z.string().regex(/^\d{4}-\d{2}$/),
     lines: z.array(payrollLineSchema).min(1).max(1000),
   }),
-  z.object({ type: z.literal('salarypay'), amount: cents.positive(), pay }),
-  z.object({ type: z.literal('remit'), acc: accCode, amount: cents.positive(), pay }),
+  z.object({ type: z.literal('salarypay'), amount: cents, pay }),
+  z.object({ type: z.literal('remit'), acc: accCode, amount: cents, pay }),
   z.object({ type: z.literal('cashdiff'), amount: signedCents, note: optText(140) }),
   z.object({
     type: z.literal('produce'),

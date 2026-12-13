@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { SerwistProvider } from '@serwist/turbopack/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { getLocale } from 'next-intl/server';
 import { Inter, Space_Grotesk } from 'next/font/google';
@@ -37,7 +38,10 @@ export default async function RootLayout({ children }: LayoutProps<'/[locale]'>)
   return (
     <html lang={locale} className={`${inter.variable} ${grotesk.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">
-        <NextIntlClientProvider>{children}</NextIntlClientProvider>
+        {/* The service worker keeps the app usable offline. Off in development to avoid stale pages. */}
+        <SerwistProvider swUrl="/serwist/sw.js" disable={process.env.NODE_ENV !== 'production'}>
+          <NextIntlClientProvider>{children}</NextIntlClientProvider>
+        </SerwistProvider>
       </body>
     </html>
   );

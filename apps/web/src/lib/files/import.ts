@@ -20,7 +20,9 @@ const KEYS: Record<string, string> = {
 };
 
 function key(h: unknown): string | null {
-  const k = String(h).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const k = String(h)
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
   if (!k) return null;
   for (const f in KEYS) if ((' ' + KEYS[f] + ' ').includes(' ' + k + ' ')) return f;
   return null;
@@ -34,7 +36,9 @@ export function impNum(v: unknown): number | null {
 }
 
 function impVat(v: unknown): VatClass | null {
-  const s = String(v ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const s = String(v ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
   if (!s) return '';
   if (['std', 'standard', 'standardrated', '16', 'a'].includes(s)) return 'std';
   if (['red', 'reduced', 'reducedrate', '8', 'b'].includes(s)) return 'red';
@@ -94,8 +98,13 @@ export function parseImport(rows: string[][], items: readonly Item[]): ImportRes
   const res = { rows: out, nNew: 0, nUpd: 0, nErr: 0, value: 0 };
   const find = (code: string, name: string) =>
     items.find((it) =>
-      code ? (it.code ?? '').toLowerCase() === code.toLowerCase() : it.name.toLowerCase() === name.toLowerCase(),
-    ) ?? (code ? items.find((it) => it.name.toLowerCase() === name.toLowerCase() && !it.code) : undefined);
+      code
+        ? (it.code ?? '').toLowerCase() === code.toLowerCase()
+        : it.name.toLowerCase() === name.toLowerCase(),
+    ) ??
+    (code
+      ? items.find((it) => it.name.toLowerCase() === name.toLowerCase() && !it.code)
+      : undefined);
 
   for (let r = hi + 1; r < rows.length; r++) {
     const row = rows[r] ?? [];

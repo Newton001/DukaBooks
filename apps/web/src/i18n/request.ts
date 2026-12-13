@@ -10,7 +10,11 @@ export default getRequestConfig(async ({ locale: override }) => {
   if (!hasLocale(routing.locales, value)) notFound();
   return {
     locale: value,
-    messages: (await import(`../../messages/${value}.json`)).default,
+    // The books screens' text is kept in its own file, under the "b" namespace.
+    messages: {
+      ...(await import(`../../messages/${value}.json`)).default,
+      b: (await import(`../../messages/${value}.books.json`)).default,
+    },
     timeZone: 'Africa/Nairobi',
   };
 });

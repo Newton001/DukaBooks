@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import en from '../messages/en.json';
-import sw from '../messages/sw.json';
+import enMain from '../messages/en.json';
+import enBooks from '../messages/en.books.json';
+import swMain from '../messages/sw.json';
+import swBooks from '../messages/sw.books.json';
 import { displayKePhone, normaliseKePhone, safeNext } from '../src/lib/phone';
 
 describe('Kenyan phone numbers', () => {
@@ -28,6 +30,9 @@ describe('safeNext', () => {
     expect(safeNext(undefined)).toBe('/home');
   });
 });
+
+const en = { ...enMain, b: enBooks };
+const sw = { ...swMain, b: swBooks };
 
 describe('translations', () => {
   const keys = (o: object, p = ''): string[] =>

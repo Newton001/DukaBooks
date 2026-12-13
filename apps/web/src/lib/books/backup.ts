@@ -14,7 +14,15 @@ export interface Backup {
   exportedAt: string;
   org: { name: string };
   records: { kind: string; id: string; data: unknown }[];
-  tx: { id: string; no: string; seq: number; date: string; type: string; body: unknown; voided: boolean }[];
+  tx: {
+    id: string;
+    no: string;
+    seq: number;
+    date: string;
+    type: string;
+    body: unknown;
+    voided: boolean;
+  }[];
 }
 
 export function makeBackup(name: string, records: RecordRow[], tx: TxRow[]): Backup {
@@ -26,7 +34,15 @@ export function makeBackup(name: string, records: RecordRow[], tx: TxRow[]): Bac
     tx: tx
       .slice()
       .sort((a, b) => a.seq - b.seq)
-      .map(({ id, no, seq, date, type, body, voided }) => ({ id, no, seq, date, type, body, voided })),
+      .map(({ id, no, seq, date, type, body, voided }) => ({
+        id,
+        no,
+        seq,
+        date,
+        type,
+        body,
+        voided,
+      })),
   };
 }
 
@@ -57,7 +73,14 @@ export function planImport(text: string): ImportPlan | null {
         .map((t: any) => ({ date: t.date, body: { ...t.body, type: t.type }, voided: !!t.voided })),
     };
   }
-  if (!o || typeof o.shop !== 'string' || !Array.isArray(o.items) || !Array.isArray(o.whs) || !Array.isArray(o.tx) || !o.whs.length)
+  if (
+    !o ||
+    typeof o.shop !== 'string' ||
+    !Array.isArray(o.items) ||
+    !Array.isArray(o.whs) ||
+    !Array.isArray(o.tx) ||
+    !o.whs.length
+  )
     return null;
   const book = fromPrototype(o);
   // The prototype's first location becomes this business's main location.
@@ -70,20 +93,34 @@ export function planImport(text: string): ImportPlan | null {
   for (const a of book.coa) add('account', { id: a.code, ...a });
   for (const p of book.payaccs) add('payacc', p);
   for (const k of book.cats) add('category', k);
-  for (const x of o.contacts ?? []) add('contact', { ...x, limit: c(x.limit), terms: Math.round(Number(x.terms) || 0), role: x.role || 'customer' });
-  for (const x of o.emps ?? []) add('employee', { ...x, gross: c(x.gross), allow: c(x.allow), active: x.active !== false });
+  for (const x of o.contacts ?? [])
+    add('contact', {
+      ...x,
+      limit: c(x.limit),
+      terms: Math.round(Number(x.terms) || 0),
+      role: x.role || 'customer',
+    });
+  for (const x of o.emps ?? [])
+    add('employee', { ...x, gross: c(x.gross), allow: c(x.allow), active: x.active !== false });
   for (const x of o.boms ?? []) add('bom', { ...x, labour: c(x.labour), overhead: c(x.overhead) });
   for (const x of o.notes ?? []) add('note', { ...x, due: x.due || '', done: !!x.done });
-  for (const x of o.quotes ?? []) add('quote', { ...x, lines: (x.lines ?? []).map((l: any) => ({ ...l, price: c(l.price) })), inv: x.inv || '' });
+  for (const x of o.quotes ?? [])
+    add('quote', {
+      ...x,
+      lines: (x.lines ?? []).map((l: any) => ({ ...l, price: c(l.price) })),
+      inv: x.inv || '',
+    });
   for (const x of o.reps ?? []) add('rep', x);
   for (const x of o.tiers ?? []) add('tier', x);
   const tx = book.tx
     .slice()
     .sort((a, b) => a.seq - b.seq)
     .map((t) => {
-      const { id: _i, no: _n, seq: _s, ts: _t, date, void: v, voidTs: _v, ...rest } = t as any;
+      const { date, void: v, ...rest } = t as any;
       const body: any = { ...rest };
-      for (const k of ['wh', 'from', 'to', 'van']) if (typeof body[k] === 'string') body[k] = wh(body[k]);
+      for (const k of ['id', 'no', 'seq', 'ts', 'voidTs']) delete body[k];
+      for (const k of ['wh', 'from', 'to', 'van'])
+        if (typeof body[k] === 'string') body[k] = wh(body[k]);
       for (const k of Object.keys(body)) if (body[k] === '' || body[k] == null) delete body[k];
       return { date, body: body as TxBody, voided: !!v };
     });

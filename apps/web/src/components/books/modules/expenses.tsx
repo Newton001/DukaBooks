@@ -24,18 +24,61 @@ export function Expenses() {
       <h1 className="font-display text-2xl font-bold">{t('nav.expenses')}</h1>
       {b.can('expenses.create') ? (
         <Box title={t('exp.record')}>
-          <Sel id="ecat" label={t('exp.type')} value={cat} options={EXPENSE_KEYS.map((k) => [k, t(`exp.${k}`)])} onChange={(e) => setCat(e.target.value as typeof cat)} />
+          <Sel
+            id="ecat"
+            label={t('exp.type')}
+            value={cat}
+            options={EXPENSE_KEYS.map((k) => [k, t(`exp.${k}`)])}
+            onChange={(e) => setCat(e.target.value as typeof cat)}
+          />
           <Row2>
-            <In id="eamt" label={t('amount')} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-            <In id="enote" label={t('note')} placeholder={t('optional')} maxLength={140} value={note} onChange={(e) => setNote(e.target.value)} />
+            <In
+              id="eamt"
+              label={t('amount')}
+              inputMode="decimal"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+            />
+            <In
+              id="enote"
+              label={t('note')}
+              placeholder={t('optional')}
+              maxLength={140}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
           </Row2>
           <Row2>
-            <In id="ecu" label={t('exp.cu')} maxLength={40} value={cu} onChange={(e) => setCu(e.target.value)} />
-            <In id="etag" label={t('exp.tag')} maxLength={40} value={tag} onChange={(e) => setTag(e.target.value)} />
+            <In
+              id="ecu"
+              label={t('exp.cu')}
+              maxLength={40}
+              value={cu}
+              onChange={(e) => setCu(e.target.value)}
+            />
+            <In
+              id="etag"
+              label={t('exp.tag')}
+              maxLength={40}
+              value={tag}
+              onChange={(e) => setTag(e.target.value)}
+            />
           </Row2>
           <Row2>
-            <Seg name="epay" label={t('exp.paidFrom')} value={pay} options={payOpts} onChange={setPay} />
-            <In id="edate" type="date" label={t('date')} value={date} onChange={(e) => setDate(e.target.value)} />
+            <Seg
+              name="epay"
+              label={t('exp.paidFrom')}
+              value={pay}
+              options={payOpts}
+              onChange={setPay}
+            />
+            <In
+              id="edate"
+              type="date"
+              label={t('date')}
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
           </Row2>
           <Err>{err}</Err>
           <Btn

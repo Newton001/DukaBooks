@@ -42,8 +42,17 @@ export function zipStore(files: { name: string; data: Uint8Array }[]): Uint8Arra
     const crc = crc32(f.data);
     const sz = f.data.length;
     const lh = [
-      ...w32(0x04034b50), ...w16(20), ...w16(0x0800), ...w16(0), ...w16(0), ...w16(0x21),
-      ...w32(crc), ...w32(sz), ...w32(sz), ...w16(nm.length), ...w16(0),
+      ...w32(0x04034b50),
+      ...w16(20),
+      ...w16(0x0800),
+      ...w16(0),
+      ...w16(0),
+      ...w16(0x21),
+      ...w32(crc),
+      ...w32(sz),
+      ...w32(sz),
+      ...w16(nm.length),
+      ...w16(0),
     ];
     parts.push(Uint8Array.from(lh), nm, f.data);
     cd.push({ nm, crc, sz, off });
@@ -53,16 +62,36 @@ export function zipStore(files: { name: string; data: Uint8Array }[]): Uint8Arra
   const cdParts: Uint8Array[] = [];
   for (const e of cd) {
     const h = [
-      ...w32(0x02014b50), ...w16(20), ...w16(20), ...w16(0x0800), ...w16(0), ...w16(0), ...w16(0x21),
-      ...w32(e.crc), ...w32(e.sz), ...w32(e.sz), ...w16(e.nm.length), ...w16(0), ...w16(0), ...w16(0),
-      ...w16(0), ...w32(0), ...w32(e.off),
+      ...w32(0x02014b50),
+      ...w16(20),
+      ...w16(20),
+      ...w16(0x0800),
+      ...w16(0),
+      ...w16(0),
+      ...w16(0x21),
+      ...w32(e.crc),
+      ...w32(e.sz),
+      ...w32(e.sz),
+      ...w16(e.nm.length),
+      ...w16(0),
+      ...w16(0),
+      ...w16(0),
+      ...w16(0),
+      ...w32(0),
+      ...w32(e.off),
     ];
     cdParts.push(Uint8Array.from(h), e.nm);
     off += h.length + e.nm.length;
   }
   const end = Uint8Array.from([
-    ...w32(0x06054b50), ...w16(0), ...w16(0), ...w16(cd.length), ...w16(cd.length),
-    ...w32(off - cdStart), ...w32(cdStart), ...w16(0),
+    ...w32(0x06054b50),
+    ...w16(0),
+    ...w16(0),
+    ...w16(cd.length),
+    ...w16(cd.length),
+    ...w32(off - cdStart),
+    ...w32(cdStart),
+    ...w16(0),
   ]);
   return concatBytes([...parts, ...cdParts, end]);
 }

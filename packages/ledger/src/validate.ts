@@ -82,7 +82,11 @@ export function checkTx(ctx: CheckContext, date: IsoDate, body: TxBody): CheckEr
     }
     return null;
   };
-  const cuTaken = (cu: string | undefined, type: 'sale' | 'purchase' | 'expense', field: string) => {
+  const cuTaken = (
+    cu: string | undefined,
+    type: 'sale' | 'purchase' | 'expense',
+    field: string,
+  ) => {
     const c = (cu ?? '').trim().toLowerCase();
     if (!c) return null;
     const hit = book.tx.find(
@@ -157,7 +161,8 @@ export function checkTx(ctx: CheckContext, date: IsoDate, body: TxBody): CheckEr
     case 'opening':
       return needWh(body.wh) ?? needItems(body.lines);
     case 'transfer': {
-      const lines = body.lines ?? (body.item && body.qty ? [{ item: body.item, qty: body.qty }] : []);
+      const lines =
+        body.lines ?? (body.item && body.qty ? [{ item: body.item, qty: body.qty }] : []);
       if (body.from === body.to) return { code: 'SAME_LOCATION' };
       return needWh(body.from, body.to) ?? needItems(lines) ?? needStock(lines, body.from);
     }
@@ -170,7 +175,9 @@ export function checkTx(ctx: CheckContext, date: IsoDate, body: TxBody): CheckEr
     case 'produce': {
       if (body.mats.some((m) => m.item === body.out)) return { code: 'SELF_MATERIAL' };
       return (
-        needWh(body.wh) ?? needItems([{ item: body.out }, ...body.mats]) ?? needStock(body.mats, body.wh)
+        needWh(body.wh) ??
+        needItems([{ item: body.out }, ...body.mats]) ??
+        needStock(body.mats, body.wh)
       );
     }
     case 'vanclose':

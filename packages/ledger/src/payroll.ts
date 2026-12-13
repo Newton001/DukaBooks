@@ -23,9 +23,10 @@ export interface PayrollRates {
 export type PayrollRateCode = 'PAYE_BANDS' | 'PAYE_RELIEF' | 'NSSF' | 'SHIF' | 'HOUSING_LEVY';
 
 /** Builds the rate set from statutory_rates values; lists the codes still missing. */
-export function payrollRates(
-  values: Partial<Record<PayrollRateCode, unknown>>,
-): { rates: PayrollRates | null; missing: PayrollRateCode[] } {
+export function payrollRates(values: Partial<Record<PayrollRateCode, unknown>>): {
+  rates: PayrollRates | null;
+  missing: PayrollRateCode[];
+} {
   const missing = (
     ['PAYE_BANDS', 'PAYE_RELIEF', 'NSSF', 'SHIF', 'HOUSING_LEVY'] as PayrollRateCode[]
   ).filter((k) => values[k] == null);

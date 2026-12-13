@@ -6,12 +6,20 @@ import type { Books } from './provider';
 /** The business header printed on every report, invoice and quotation. */
 export function brandOf(b: Books): Brand {
   const s = b.book.settings;
-  return { shop: b.org.name, pin: s.pin, phone: s.phone, address: s.address, logo: b.org.settings?.logo ?? null };
+  return {
+    shop: b.org.name,
+    pin: s.pin,
+    phone: s.phone,
+    address: s.address,
+    logo: b.org.settings?.logo ?? null,
+  };
 }
 
 export function bizLine(b: Books): string {
   const s = b.book.settings;
-  return [s.address, s.phone ? 'Tel ' + s.phone : '', s.pin ? 'KRA PIN ' + s.pin : ''].filter(Boolean).join('  |  ');
+  return [s.address, s.phone ? 'Tel ' + s.phone : '', s.pin ? 'KRA PIN ' + s.pin : '']
+    .filter(Boolean)
+    .join('  |  ');
 }
 
 /** VAT inside document lines, by class (prototype docVat). Null when the business is not on VAT. */
@@ -50,7 +58,11 @@ export interface DocInput {
 }
 
 /** An invoice or quotation as a branded PDF (prototype docFile). */
-export function docPdf(b: Books, d: DocInput, words: Record<string, string>): { file: string; bytes: Uint8Array } {
+export function docPdf(
+  b: Books,
+  d: DocInput,
+  words: Record<string, string>,
+): { file: string; bytes: Uint8Array } {
   const rows: Row[] = [];
   let tot = 0;
   for (const l of d.lines) {
@@ -92,6 +104,12 @@ export function docPdf(b: Books, d: DocInput, words: Record<string, string>): { 
 }
 
 /** Runs a report with the organisation's options. */
-export function report(b: Books, id: ReportId, from: string, to: string, extra: Record<string, string> = {}) {
+export function report(
+  b: Books,
+  id: ReportId,
+  from: string,
+  to: string,
+  extra: Record<string, string> = {},
+) {
   return runReport(b.book, id, { from, to, timeZone: b.timeZone, ...extra }, b.R);
 }

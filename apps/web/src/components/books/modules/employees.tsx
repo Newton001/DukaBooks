@@ -2,7 +2,25 @@
 import type { Employee } from '@duka/ledger';
 import { useState } from 'react';
 import { saveRecord } from '@/lib/local/sync';
-import { Box, Btn, Empty, Err, Fold, In, Muted, Pill, Row2, Row3, Stat, Stats, cents, fmt, ksh, useB, useToast } from '../kit';
+import {
+  Box,
+  Btn,
+  Empty,
+  Err,
+  Fold,
+  In,
+  Muted,
+  Pill,
+  Row2,
+  Row3,
+  Stat,
+  Stats,
+  cents,
+  fmt,
+  ksh,
+  useB,
+  useToast,
+} from '../kit';
 import { useBooks } from '../provider';
 import { newId } from '../shared';
 
@@ -23,14 +41,21 @@ function EmpRow({ e }: { e: Employee }) {
     sha: e.sha ?? '',
   });
   const [err, setErr] = useState('');
-  const k = (x: keyof typeof f) => ({ value: f[x], onChange: (ev: { target: { value: string } }) => setF({ ...f, [x]: ev.target.value }) });
+  const k = (x: keyof typeof f) => ({
+    value: f[x],
+    onChange: (ev: { target: { value: string } }) => setF({ ...f, [x]: ev.target.value }),
+  });
   return (
     <details className="border-t border-line py-2 first:border-0" data-testid="employee">
       <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2">
         <span>
           {e.name} <span className="text-xs text-muted">{e.title}</span>
         </span>
-        {e.active === false ? <Pill kind="out">{t('emp.left')}</Pill> : <b>{fmt(e.gross + e.allow)}</b>}
+        {e.active === false ? (
+          <Pill kind="out">{t('emp.left')}</Pill>
+        ) : (
+          <b>{fmt(e.gross + e.allow)}</b>
+        )}
       </summary>
       {edit ? (
         <div className="mt-2 flex flex-col gap-3">
@@ -77,7 +102,11 @@ function EmpRow({ e }: { e: Employee }) {
             >
               {t('save')}
             </Btn>
-            <Btn onClick={() => void saveRecord(b.orgId, 'employee', { ...e, active: e.active === false })}>
+            <Btn
+              onClick={() =>
+                void saveRecord(b.orgId, 'employee', { ...e, active: e.active === false })
+              }
+            >
               {e.active === false ? t('emp.markWorking') : t('emp.markLeft')}
             </Btn>
           </Row2>
@@ -113,16 +142,52 @@ export function Employees() {
       {b.can('employees.manage') ? (
         <Fold title={t('emp.add')}>
           <Row2>
-            <In id="emn" label={t('emp.fullName')} maxLength={60} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-            <In id="emt" label={t('emp.title')} maxLength={40} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
+            <In
+              id="emn"
+              label={t('emp.fullName')}
+              maxLength={60}
+              value={f.name}
+              onChange={(e) => setF({ ...f, name: e.target.value })}
+            />
+            <In
+              id="emt"
+              label={t('emp.title')}
+              maxLength={40}
+              value={f.title}
+              onChange={(e) => setF({ ...f, title: e.target.value })}
+            />
           </Row2>
           <Row2>
-            <In id="emg" label={t('emp.basic')} inputMode="decimal" value={f.gross} onChange={(e) => setF({ ...f, gross: e.target.value })} />
-            <In id="ema" label={t('emp.allow')} inputMode="decimal" placeholder="0" value={f.allow} onChange={(e) => setF({ ...f, allow: e.target.value })} />
+            <In
+              id="emg"
+              label={t('emp.basic')}
+              inputMode="decimal"
+              value={f.gross}
+              onChange={(e) => setF({ ...f, gross: e.target.value })}
+            />
+            <In
+              id="ema"
+              label={t('emp.allow')}
+              inputMode="decimal"
+              placeholder="0"
+              value={f.allow}
+              onChange={(e) => setF({ ...f, allow: e.target.value })}
+            />
           </Row2>
           <Row2>
-            <In id="emp" label={t('emp.phone')} inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
-            <In id="emk" label={t('kraPin')} value={f.pin} onChange={(e) => setF({ ...f, pin: e.target.value })} />
+            <In
+              id="emp"
+              label={t('emp.phone')}
+              inputMode="tel"
+              value={f.phone}
+              onChange={(e) => setF({ ...f, phone: e.target.value })}
+            />
+            <In
+              id="emk"
+              label={t('kraPin')}
+              value={f.pin}
+              onChange={(e) => setF({ ...f, pin: e.target.value })}
+            />
           </Row2>
           <Muted>{t('emp.addHint')}</Muted>
           <Err>{err}</Err>

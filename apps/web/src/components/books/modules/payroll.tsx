@@ -12,7 +12,23 @@ import {
 } from '@duka/ledger';
 import { useState } from 'react';
 import { rateOn } from '@/lib/books/protocol';
-import { Box, Btn, Empty, Err, Fold, In, Line, Muted, Row2, Seg, Sel, cents, fmt, useB, useToast } from '../kit';
+import {
+  Box,
+  Btn,
+  Empty,
+  Err,
+  Fold,
+  In,
+  Line,
+  Muted,
+  Row2,
+  Seg,
+  Sel,
+  cents,
+  fmt,
+  useB,
+  useToast,
+} from '../kit';
 import { useBooks } from '../provider';
 import { usePayOpts, useSaveTx } from '../shared';
 
@@ -56,12 +72,21 @@ export function Payroll() {
     <>
       <h1 className="font-display text-2xl font-bold">{t('nav.payroll')}</h1>
       <Box title={t('payr.run')}>
-        <In id="pmonth" type="month" label={t('payr.month')} value={month} onChange={(e) => setMonth(e.target.value || b.today.slice(0, 7))} />
+        <In
+          id="pmonth"
+          type="month"
+          label={t('payr.month')}
+          value={month}
+          onChange={(e) => setMonth(e.target.value || b.today.slice(0, 7))}
+        />
         {!b.emps.length ? (
           <Empty>{t('payr.addEmployees')}</Empty>
         ) : !posted && missing.length ? (
           <p role="alert" className="rounded-lg border border-warn p-3 text-sm">
-            {t('payr.ratesMissing', { codes: missing.map((c) => t(`payr.code.${c}`)).join(', '), date: on })}
+            {t('payr.ratesMissing', {
+              codes: missing.map((c) => t(`payr.code.${c}`)).join(', '),
+              date: on,
+            })}
           </p>
         ) : (
           <>
@@ -79,8 +104,14 @@ export function Payroll() {
                   </tr>
                 </thead>
                 <tbody>
-                  {[...rows.map((r) => ({ ...r, key: r.emp ?? r.name })), { key: 'T', name: t('total'), ...T }].map((r) => (
-                    <tr key={r.key} className={`border-t border-line text-right ${r.key === 'T' ? 'font-bold' : ''}`}>
+                  {[
+                    ...rows.map((r) => ({ ...r, key: r.emp ?? r.name })),
+                    { key: 'T', name: t('total'), ...T },
+                  ].map((r) => (
+                    <tr
+                      key={r.key}
+                      className={`border-t border-line text-right ${r.key === 'T' ? 'font-bold' : ''}`}
+                    >
                       <td className="py-1 text-left">{r.name}</td>
                       <td>{c2(r.gross)}</td>
                       <td>{c2(r.nssf)}</td>
@@ -93,7 +124,13 @@ export function Payroll() {
                 </tbody>
               </table>
             </div>
-            <Muted>{t('payr.employerCost', { nssf: fmt(T.ernssf), hl: fmt(T.erhl), total: fmt(T.gross + T.ernssf + T.erhl) })}</Muted>
+            <Muted>
+              {t('payr.employerCost', {
+                nssf: fmt(T.ernssf),
+                hl: fmt(T.erhl),
+                total: fmt(T.gross + T.ernssf + T.erhl),
+              })}
+            </Muted>
             {posted ? (
               <p role="status" className="rounded-lg bg-soft p-3 text-sm">
                 {t('payr.posted', { no: posted.no })}
@@ -129,10 +166,29 @@ export function Payroll() {
               </Line>
             ))}
           </div>
-          <Sel id="pacc" label={t('payr.paying')} value={acc} onChange={(e) => setPacc(e.target.value)} options={due.map((a) => [a, `${t(`payr.liab.${a}`)} (${fmt(-balanceOf(b.R, a))})`])} />
+          <Sel
+            id="pacc"
+            label={t('payr.paying')}
+            value={acc}
+            onChange={(e) => setPacc(e.target.value)}
+            options={due.map((a) => [a, `${t(`payr.liab.${a}`)} (${fmt(-balanceOf(b.R, a))})`])}
+          />
           <Row2>
-            <In id="pramt" label={t('amount')} inputMode="decimal" placeholder={c2(-balanceOf(b.R, acc))} value={pamt} onChange={(e) => setPamt(e.target.value)} />
-            <Seg name="prpay" label={t('exp.paidFrom')} value={ppay} onChange={setPpay} options={payOpts} />
+            <In
+              id="pramt"
+              label={t('amount')}
+              inputMode="decimal"
+              placeholder={c2(-balanceOf(b.R, acc))}
+              value={pamt}
+              onChange={(e) => setPamt(e.target.value)}
+            />
+            <Seg
+              name="prpay"
+              label={t('exp.paidFrom')}
+              value={ppay}
+              onChange={setPpay}
+              options={payOpts}
+            />
           </Row2>
           <Muted>{t('payr.dueHint')}</Muted>
           <Err>{rmErr}</Err>
@@ -144,7 +200,12 @@ export function Payroll() {
               const a = pamt === '' ? bal : cents(pamt);
               if (!(a > 0)) return setRmErr(t('err.amount'));
               if (a > bal + 0.5) return setRmErr(t('err.NOT_OWED', { owed: fmt(bal) }));
-              const r = await save(b.today, acc === '2150' ? { type: 'salarypay', amount: a, pay: ppay } : { type: 'remit', acc, amount: a, pay: ppay });
+              const r = await save(
+                b.today,
+                acc === '2150'
+                  ? { type: 'salarypay', amount: a, pay: ppay }
+                  : { type: 'remit', acc, amount: a, pay: ppay },
+              );
               if (!r.ok) return setRmErr(r.error);
               setRmErr('');
               setPamt('');
@@ -158,15 +219,29 @@ export function Payroll() {
       {run && slip ? (
         <Box title={t('payr.payslip')}>
           <Row2>
-            <Sel id="slr" label={t('payr.month')} value={run.id} onChange={(e) => setSlr(e.target.value)} options={runs.map((x) => [x.id, mname(x.month)])} />
-            <Sel id="sle" label={t('payr.employee')} value={slip.emp ?? ''} onChange={(e) => setSle(e.target.value)} options={run.lines.map((l) => [l.emp ?? l.name, l.name])} />
+            <Sel
+              id="slr"
+              label={t('payr.month')}
+              value={run.id}
+              onChange={(e) => setSlr(e.target.value)}
+              options={runs.map((x) => [x.id, mname(x.month)])}
+            />
+            <Sel
+              id="sle"
+              label={t('payr.employee')}
+              value={slip.emp ?? ''}
+              onChange={(e) => setSle(e.target.value)}
+              options={run.lines.map((l) => [l.emp ?? l.name, l.name])}
+            />
           </Row2>
           <div>
             <Line value={<b>KSh {c2(slip.gross)}</b>}>{t('payr.grossPay')}</Line>
             <Line value={`-${c2(slip.nssf)}`}>NSSF</Line>
             <Line value={`-${c2(slip.shif)}`}>SHIF</Line>
             <Line value={`-${c2(slip.hl)}`}>{t('payr.housing')}</Line>
-            {slip.taxable != null ? <Line value={c2(slip.taxable)}>{t('payr.taxable')}</Line> : null}
+            {slip.taxable != null ? (
+              <Line value={c2(slip.taxable)}>{t('payr.taxable')}</Line>
+            ) : null}
             <Line value={`-${c2(slip.paye)}`}>PAYE</Line>
             <Line total value={<b>KSh {c2(slip.net)}</b>}>
               {t('payr.net')}
@@ -176,11 +251,37 @@ export function Payroll() {
       ) : null}
       <Fold title={t('payr.ratesUsed')}>
         {CODES.map((c) => {
-          const row = b.rates.find((r) => r.code === c && r.valid_from <= on && (r.valid_to == null || r.valid_to >= on));
+          const row = b.rates.find(
+            (r) => r.code === c && r.valid_from <= on && (r.valid_to == null || r.valid_to >= on),
+          );
           return (
-            <Line key={c} value={row ? <a href={row.source_url} target="_blank" rel="noreferrer" className="text-xs underline">{t('payr.source')}</a> : <span className="text-xs text-bad">{t('payr.notConfirmed')}</span>}>
+            <Line
+              key={c}
+              value={
+                row ? (
+                  <a
+                    href={row.source_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs underline"
+                  >
+                    {t('payr.source')}
+                  </a>
+                ) : (
+                  <span className="text-xs text-bad">{t('payr.notConfirmed')}</span>
+                )
+              }
+            >
               <b>{t(`payr.code.${c}`)}</b>
-              {row ? <span className="block text-xs text-muted">{t('payr.verified', { title: row.source_title, date: row.verified_on, from: row.valid_from })}</span> : null}
+              {row ? (
+                <span className="block text-xs text-muted">
+                  {t('payr.verified', {
+                    title: row.source_title,
+                    date: row.verified_on,
+                    from: row.valid_from,
+                  })}
+                </span>
+              ) : null}
             </Line>
           );
         })}

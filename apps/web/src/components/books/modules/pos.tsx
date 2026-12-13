@@ -68,7 +68,13 @@ export function shiftExpected(b: Books, sh: Shift): number {
     if (x.type === 'sale') e += d;
     else if (x.type === 'receipt' || x.type === 'capital') e += x.amount;
     else if (x.type === 'purchase') e -= d;
-    else if (x.type === 'expense' || x.type === 'supplierpay' || x.type === 'drawings' || x.type === 'salarypay' || x.type === 'remit')
+    else if (
+      x.type === 'expense' ||
+      x.type === 'supplierpay' ||
+      x.type === 'drawings' ||
+      x.type === 'salarypay' ||
+      x.type === 'remit'
+    )
       e -= x.amount;
   }
   return e;
@@ -91,8 +97,21 @@ function ShiftCard() {
       <Box title={t('pos.shift')}>
         <Muted>{t('pos.shiftIntro')}</Muted>
         <Row2>
-          <In id="shn" label={t('pos.cashier')} value={name} placeholder={b.userName} onChange={(e) => setName(e.target.value)} />
-          <In id="shf" label={t('pos.float')} inputMode="decimal" value={float} placeholder="0" onChange={(e) => setFloat(e.target.value)} />
+          <In
+            id="shn"
+            label={t('pos.cashier')}
+            value={name}
+            placeholder={b.userName}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <In
+            id="shf"
+            label={t('pos.float')}
+            inputMode="decimal"
+            value={float}
+            placeholder="0"
+            onChange={(e) => setFloat(e.target.value)}
+          />
         </Row2>
         <Err>{err}</Err>
         <Btn
@@ -120,7 +139,12 @@ function ShiftCard() {
   let n = 0,
     tot = 0;
   for (const x of b.book.tx)
-    if (!x.void && x.type === 'sale' && x.ts >= sh.ts && (!sh.device || b.deviceOf.get(x.id) === sh.device || !b.deviceOf.get(x.id))) {
+    if (
+      !x.void &&
+      x.type === 'sale' &&
+      x.ts >= sh.ts &&
+      (!sh.device || b.deviceOf.get(x.id) === sh.device || !b.deviceOf.get(x.id))
+    ) {
       n++;
       tot += b.R.der[x.id]?.total ?? 0;
     }
@@ -129,14 +153,30 @@ function ShiftCard() {
     <Box title={t('pos.shift')}>
       <div>
         <Line value={<b>{t('pos.shiftSales', { n, amount: fmt(tot) })}</b>}>
-          {t('pos.since', { who: sh.cashier, time: new Date(sh.ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) })}
+          {t('pos.since', {
+            who: sh.cashier,
+            time: new Date(sh.ts).toLocaleTimeString('en-GB', {
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
+          })}
         </Line>
         <Line value={<b data-testid="expected-cash">{fmt(ex)}</b>}>{t('pos.expected')}</Line>
       </div>
       {closing ? (
         <>
-          <In id="shc" label={t('pos.counted')} inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value)} />
-          <Muted>{c == null ? t('pos.countHint') : t('pos.difference', { amount: (c - ex >= 0 ? '+' : '') + fmt(c - ex) })}</Muted>
+          <In
+            id="shc"
+            label={t('pos.counted')}
+            inputMode="decimal"
+            value={counted}
+            onChange={(e) => setCounted(e.target.value)}
+          />
+          <Muted>
+            {c == null
+              ? t('pos.countHint')
+              : t('pos.difference', { amount: (c - ex >= 0 ? '+' : '') + fmt(c - ex) })}
+          </Muted>
           <Row2>
             <Btn
               kind="primary"
@@ -144,13 +184,24 @@ function ShiftCard() {
                 if (c == null || Number.isNaN(c)) return toast(t('pos.enterCounted'));
                 const d = c - ex;
                 if (Math.abs(d) >= 1) {
-                  const r = await save(b.today, { type: 'cashdiff', amount: d, note: t('pos.shiftNote', { who: sh.cashier }).slice(0, 140) });
+                  const r = await save(b.today, {
+                    type: 'cashdiff',
+                    amount: d,
+                    note: t('pos.shiftNote', { who: sh.cashier }).slice(0, 140),
+                  });
                   if (!r.ok) return toast(r.error);
                 }
-                await saveRecord(b.orgId, 'shift', { ...sh, close: { ts: Date.now(), counted: c, expected: ex, diff: d } });
+                await saveRecord(b.orgId, 'shift', {
+                  ...sh,
+                  close: { ts: Date.now(), counted: c, expected: ex, diff: d },
+                });
                 setClosing(false);
                 setCounted('');
-                toast(Math.abs(d) < 1 ? t('pos.exact') : t('pos.closedDiff', { amount: (d > 0 ? '+' : '') + fmt(d) }));
+                toast(
+                  Math.abs(d) < 1
+                    ? t('pos.exact')
+                    : t('pos.closedDiff', { amount: (d > 0 ? '+' : '') + fmt(d) }),
+                );
               }}
             >
               {t('pos.closeShift')}
@@ -173,7 +224,10 @@ export function Pos() {
   const makeReceipt = useReceipt();
   const whOpts = useWhOpts();
   const payOpts = usePayOpts(t('pay.credit'));
-  const defWh = b.org.settings?.wh && b.book.whs.some((w) => w.id === b.org.settings.wh) ? b.org.settings.wh! : b.book.whs[0]!.id;
+  const defWh =
+    b.org.settings?.wh && b.book.whs.some((w) => w.id === b.org.settings.wh)
+      ? b.org.settings.wh!
+      : b.book.whs[0]!.id;
   const [wh, setWh] = useState(defWh);
   const [date, setDate] = useState(b.today);
   const [q, setQ] = useState('');
@@ -186,7 +240,8 @@ export function Pos() {
   const [tier, setTier] = useState('');
   const [err, setErr] = useState('');
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
-  const held = useLiveQuery(async () => (await getMeta<Held[]>(b.orgId, 'held')) ?? [], [b.orgId]) ?? [];
+  const held =
+    useLiveQuery(async () => (await getMeta<Held[]>(b.orgId, 'held')) ?? [], [b.orgId]) ?? [];
 
   const have = (id: string) => b.R.stock[id]?.[wh] ?? 0;
   const total = cart.reduce((a, l) => a + l.qty * l.price, 0);
@@ -212,7 +267,19 @@ export function Pos() {
     });
   };
   const reprice = (tr: string) =>
-    setCart((c) => c.map((l) => (l.pack ? l : { ...l, price: priceOf(b.book.items.find((i) => i.id === l.item)!, tr) })));
+    setCart((c) =>
+      c.map((l) =>
+        l.pack
+          ? l
+          : {
+              ...l,
+              price: priceOf(
+                b.book.items.find((i) => i.id === l.item)!,
+                tr,
+              ),
+            },
+      ),
+    );
   const autoTier = (name: string) => {
     const c = contactByName(b, name);
     if (c?.tier && c.tier !== tier) {
@@ -245,7 +312,15 @@ export function Pos() {
     );
     if (!r.ok) return setErr(r.error);
     const tendered = pay === 'cash' && tender !== '' ? cents(tender) : undefined;
-    const tx = { ...(r.tx.body as object), type: 'sale', id: r.tx.id, no: r.tx.no, date: r.tx.date, ts: r.tx.ts, seq: r.tx.seq } as Tx;
+    const tx = {
+      ...(r.tx.body as object),
+      type: 'sale',
+      id: r.tx.id,
+      no: r.tx.no,
+      date: r.tx.date,
+      ts: r.tx.ts,
+      seq: r.tx.seq,
+    } as Tx;
     setReceipt(makeReceipt(tx, { tendered }));
     setCart([]);
     setCust('');
@@ -274,7 +349,11 @@ export function Pos() {
     );
 
   const list = b.book.items.filter(
-    (i) => !i.raw && (!q || i.name.toLowerCase().includes(q.toLowerCase()) || (i.code ?? '').toLowerCase().includes(q.toLowerCase())),
+    (i) =>
+      !i.raw &&
+      (!q ||
+        i.name.toLowerCase().includes(q.toLowerCase()) ||
+        (i.code ?? '').toLowerCase().includes(q.toLowerCase())),
   );
   const change = tender === '' ? null : cents(tender) - Math.round(total);
 
@@ -291,11 +370,15 @@ export function Pos() {
         <Box title={t('pos.heldTickets')}>
           <ul>
             {held.map((h) => (
-              <li key={h.id} className="flex items-center justify-between gap-2 border-t border-line py-2 first:border-0">
+              <li
+                key={h.id}
+                className="flex items-center justify-between gap-2 border-t border-line py-2 first:border-0"
+              >
                 <span>
                   <b>{h.cust || t('walkIn')}</b>
                   <span className="block text-xs text-muted">
-                    {t('countItems', { n: h.cart.length })} · {fmt(h.cart.reduce((a, l) => a + l.qty * l.price, 0))}
+                    {t('countItems', { n: h.cart.length })} ·{' '}
+                    {fmt(h.cart.reduce((a, l) => a + l.qty * l.price, 0))}
                   </span>
                 </span>
                 <span className="flex gap-2">
@@ -306,12 +389,26 @@ export function Pos() {
                       setCart(h.cart);
                       setCust(h.cust);
                       setWh(h.wh);
-                      await setMeta(b.orgId, 'held', held.filter((x) => x.id !== h.id));
+                      await setMeta(
+                        b.orgId,
+                        'held',
+                        held.filter((x) => x.id !== h.id),
+                      );
                     }}
                   >
                     {t('pos.recall')}
                   </Btn>
-                  <Btn size="sm" kind="danger" onClick={() => void setMeta(b.orgId, 'held', held.filter((x) => x.id !== h.id))}>
+                  <Btn
+                    size="sm"
+                    kind="danger"
+                    onClick={() =>
+                      void setMeta(
+                        b.orgId,
+                        'held',
+                        held.filter((x) => x.id !== h.id),
+                      )
+                    }
+                  >
                     {t('pos.drop')}
                   </Btn>
                 </span>
@@ -322,23 +419,41 @@ export function Pos() {
       ) : null}
       <Box>
         <Row2>
-          <Sel id="wh" label={t('pos.sellingFrom')} value={wh} options={whOpts} onChange={(e) => {
-            setWh(e.target.value);
-            setCart([]);
-          }} />
+          <Sel
+            id="wh"
+            label={t('pos.sellingFrom')}
+            value={wh}
+            options={whOpts}
+            onChange={(e) => {
+              setWh(e.target.value);
+              setCart([]);
+            }}
+          />
           <DateIn id="date" label={t('date')} value={date} onChange={setDate} />
         </Row2>
         {b.reps.length || b.tiers.length ? (
           <Row2>
             {b.reps.length ? (
-              <Sel id="srp" label={t('salesman')} value={rep} options={[['', t('none')], ...b.reps.map((r) => [r.name, r.name] as [string, string])]} onChange={(e) => setRep(e.target.value)} />
+              <Sel
+                id="srp"
+                label={t('salesman')}
+                value={rep}
+                options={[
+                  ['', t('none')],
+                  ...b.reps.map((r) => [r.name, r.name] as [string, string]),
+                ]}
+                onChange={(e) => setRep(e.target.value)}
+              />
             ) : null}
             {b.tiers.length ? (
               <Sel
                 id="tier"
                 label={t('priceList')}
                 value={tier}
-                options={[['', t('standard')], ...b.tiers.map((x) => [x.id, x.name] as [string, string])]}
+                options={[
+                  ['', t('standard')],
+                  ...b.tiers.map((x) => [x.id, x.name] as [string, string]),
+                ]}
                 onChange={(e) => {
                   setTier(e.target.value);
                   reprice(e.target.value);
@@ -349,25 +464,42 @@ export function Pos() {
         ) : null}
       </Box>
       <Box>
-        <In id="q" type="search" label={t('pos.find')} placeholder={t('pos.findHint')} autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} />
+        <In
+          id="q"
+          type="search"
+          label={t('pos.find')}
+          placeholder={t('pos.findHint')}
+          autoComplete="off"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
         {!list.length ? <Empty>{t('pos.noMatch')}</Empty> : null}
         <ul data-testid="pos-items">
           {list.map((i) => {
             const s = have(i.id);
             return (
-              <li key={i.id} className="flex items-center justify-between gap-2 border-t border-line py-2 first:border-0">
+              <li
+                key={i.id}
+                className="flex items-center justify-between gap-2 border-t border-line py-2 first:border-0"
+              >
                 <div className="min-w-0">
                   <b>
                     {i.name} {i.container ? <Pill>{t('pos.returnable')}</Pill> : null}
                   </b>
                   <span className="block text-xs text-muted">
-                    {t('pos.perUnit', { price: fmt(priceOf(i, tier)), unit: i.unit })} · {t('pos.here', { qty: qf(s), unit: i.unit })}
+                    {t('pos.perUnit', { price: fmt(priceOf(i, tier)), unit: i.unit })} ·{' '}
+                    {t('pos.here', { qty: qf(s), unit: i.unit })}
                   </span>
                   {i.packs.some((p) => p.price > 0) ? (
                     <span className="mt-1 flex flex-wrap gap-1">
                       {i.packs.map((p, k) =>
                         p.price > 0 ? (
-                          <Btn key={k} size="sm" disabled={s < p.qty} onClick={() => add(i, p.qty, p.price / p.qty)}>
+                          <Btn
+                            key={k}
+                            size="sm"
+                            disabled={s < p.qty}
+                            onClick={() => add(i, p.qty, p.price / p.qty)}
+                          >
                             + {p.name}
                           </Btn>
                         ) : null,
@@ -375,7 +507,12 @@ export function Pos() {
                     </span>
                   ) : null}
                 </div>
-                <Btn kind="primary" disabled={s <= 0} onClick={() => add(i)} aria-label={t('pos.addItem', { item: i.name })}>
+                <Btn
+                  kind="primary"
+                  disabled={s <= 0}
+                  onClick={() => add(i)}
+                  aria-label={t('pos.addItem', { item: i.name })}
+                >
                   {t('add')}
                 </Btn>
               </li>
@@ -391,7 +528,11 @@ export function Pos() {
             {cart.map((l, i) => {
               const it = b.book.items.find((x) => x.id === l.item)!;
               return (
-                <div key={i} className="flex flex-col gap-2 border-t border-line pt-2 first:border-0" data-testid="cart-line">
+                <div
+                  key={i}
+                  className="flex flex-col gap-2 border-t border-line pt-2 first:border-0"
+                  data-testid="cart-line"
+                >
                   <div className="flex justify-between">
                     <b>
                       {it.name} <span className="text-xs text-muted">{it.unit}</span>
@@ -400,7 +541,16 @@ export function Pos() {
                   </div>
                   <Row2>
                     <div className="flex items-end gap-1">
-                      <Btn aria-label={t('pos.less')} onClick={() => setCart((c) => c.flatMap((x, j) => (j === i ? (x.qty - 1 > 0 ? [{ ...x, qty: x.qty - 1 }] : []) : [x])))}>
+                      <Btn
+                        aria-label={t('pos.less')}
+                        onClick={() =>
+                          setCart((c) =>
+                            c.flatMap((x, j) =>
+                              j === i ? (x.qty - 1 > 0 ? [{ ...x, qty: x.qty - 1 }] : []) : [x],
+                            ),
+                          )
+                        }
+                      >
                         −
                       </Btn>
                       <input
@@ -409,14 +559,21 @@ export function Pos() {
                         value={qf(l.qty)}
                         onChange={(e) => {
                           const v = num(e.target.value);
-                          setCart((c) => (v > 0 ? c.map((x, j) => (j === i ? { ...x, qty: v } : x)) : c.filter((_, j) => j !== i)));
+                          setCart((c) =>
+                            v > 0
+                              ? c.map((x, j) => (j === i ? { ...x, qty: v } : x))
+                              : c.filter((_, j) => j !== i),
+                          );
                         }}
                         className="min-h-11 w-20 rounded-lg border border-line bg-surface px-2 text-center"
                       />
                       <Btn
                         aria-label={t('pos.more')}
                         onClick={() => {
-                          const used = cart.reduce((a, x) => a + (x.item === l.item ? x.qty : 0), 0);
+                          const used = cart.reduce(
+                            (a, x) => a + (x.item === l.item ? x.qty : 0),
+                            0,
+                          );
                           if (used + 1 > have(l.item) + 1e-9) return toast(t('pos.notEnough'));
                           setCart((c) => c.map((x, j) => (j === i ? { ...x, qty: x.qty + 1 } : x)));
                         }}
@@ -431,7 +588,10 @@ export function Pos() {
                       defaultValue={ksh(l.price)}
                       onBlur={(e) => {
                         const v = cents(e.target.value);
-                        if (v >= 0) setCart((c) => c.map((x, j) => (j === i ? { ...x, price: v, pack: true } : x)));
+                        if (v >= 0)
+                          setCart((c) =>
+                            c.map((x, j) => (j === i ? { ...x, price: v, pack: true } : x)),
+                          );
                       }}
                     />
                   </Row2>
@@ -444,16 +604,38 @@ export function Pos() {
                 {fmt(total)}
               </span>
             </div>
-            <Seg name="pay" label={t('pos.payBy')} value={pay} options={payOpts} onChange={setPay} />
+            <Seg
+              name="pay"
+              label={t('pos.payBy')}
+              value={pay}
+              options={payOpts}
+              onChange={setPay}
+            />
             {pay === 'cash' ? (
               <Row2>
-                <In id="tender" label={t('pos.cashReceived')} inputMode="decimal" value={tender} onChange={(e) => setTender(e.target.value)} />
+                <In
+                  id="tender"
+                  label={t('pos.cashReceived')}
+                  inputMode="decimal"
+                  value={tender}
+                  onChange={(e) => setTender(e.target.value)}
+                />
                 <p className="self-end text-lg font-bold" aria-live="polite">
-                  {change == null ? '' : change >= 0 ? t('pos.change', { amount: fmt(change) }) : t('pos.shortBy', { amount: fmt(-change) })}
+                  {change == null
+                    ? ''
+                    : change >= 0
+                      ? t('pos.change', { amount: fmt(change) })
+                      : t('pos.shortBy', { amount: fmt(-change) })}
                 </p>
               </Row2>
             ) : null}
-            <In id="cn" label={t('pos.cuReceipt')} maxLength={40} value={cu} onChange={(e) => setCu(e.target.value)} />
+            <In
+              id="cn"
+              label={t('pos.cuReceipt')}
+              maxLength={40}
+              value={cu}
+              onChange={(e) => setCu(e.target.value)}
+            />
             <NameIn
               id="cust"
               label={pay === 'credit' ? t('pos.customerCredit') : t('pos.customerWalkin')}

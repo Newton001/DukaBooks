@@ -61,7 +61,8 @@ export function receiptText(r: ReceiptData, width: PaperWidth): string[] {
   const rule = '-'.repeat(w);
   const out: string[] = [center(r.shop, w)];
   if (r.pin) out.push(center('KRA PIN ' + r.pin, w));
-  for (const x of [r.address, r.phone ? 'Tel ' + r.phone : ''].filter(Boolean)) out.push(...wrap(x!, w).map((l) => center(l, w)));
+  for (const x of [r.address, r.phone ? 'Tel ' + r.phone : ''].filter(Boolean))
+    out.push(...wrap(x!, w).map((l) => center(l, w)));
   out.push(rule, ...pad(r.title, r.no, w), ascii(r.when));
   if (r.customer) out.push(...wrap(r.customer, w));
   out.push(rule);
@@ -123,7 +124,9 @@ export function bluetoothSupported(): boolean {
 
 /** Sends bytes to a Bluetooth thermal printer, asking the person to pick it the first time. */
 export async function printBluetooth(bytes: Uint8Array): Promise<void> {
-  const bt = (navigator as unknown as { bluetooth?: { requestDevice(o: object): Promise<BleDevice> } }).bluetooth;
+  const bt = (
+    navigator as unknown as { bluetooth?: { requestDevice(o: object): Promise<BleDevice> } }
+  ).bluetooth;
   if (!bt) throw new Error('unsupported');
   printer ??= await bt.requestDevice({ acceptAllDevices: true, optionalServices: SERVICES });
   const server = await printer.gatt!.connect();
@@ -131,7 +134,9 @@ export async function printBluetooth(bytes: Uint8Array): Promise<void> {
   for (const s of SERVICES) {
     try {
       const svc = await server.getPrimaryService(s);
-      ch = (await svc.getCharacteristics()).find((c) => c.properties.write || c.properties.writeWithoutResponse);
+      ch = (await svc.getCharacteristics()).find(
+        (c) => c.properties.write || c.properties.writeWithoutResponse,
+      );
       if (ch) break;
     } catch {
       // not this service
@@ -143,7 +148,8 @@ export async function printBluetooth(bytes: Uint8Array): Promise<void> {
   }
   for (let i = 0; i < bytes.length; i += 180) {
     const part = bytes.slice(i, i + 180);
-    if (!ch.properties.write && ch.writeValueWithoutResponse) await ch.writeValueWithoutResponse(part);
+    if (!ch.properties.write && ch.writeValueWithoutResponse)
+      await ch.writeValueWithoutResponse(part);
     else await ch.writeValue(part);
   }
 }

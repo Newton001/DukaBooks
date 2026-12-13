@@ -23,7 +23,10 @@ export type Go = (to: ModuleId, sub?: string) => void;
 
 function readHash(): { id: ModuleId; sub?: string } {
   const [id, sub] = (typeof location === 'undefined' ? '' : location.hash.slice(1)).split('/');
-  return { id: ((MODULE_IDS as readonly string[]).includes(id ?? '') ? id : 'home') as ModuleId, sub };
+  return {
+    id: ((MODULE_IDS as readonly string[]).includes(id ?? '') ? id : 'home') as ModuleId,
+    sub,
+  };
 }
 
 const go: Go = (to, sub) => {
@@ -56,7 +59,11 @@ export function useSub<T extends string>(fallback: T): [T, (s: T) => void] {
 export const MODULE_ACCESS: { id: ModuleId; sw?: string; any?: string[] }[] = [
   { id: 'home' },
   { id: 'pos', sw: 'pos', any: ['sales.create', 'pos.shift'] },
-  { id: 'sales', sw: 'sell', any: ['sales.create', 'receipts.create', 'sales.credit', 'reports.view'] },
+  {
+    id: 'sales',
+    sw: 'sell',
+    any: ['sales.create', 'receipts.create', 'sales.credit', 'reports.view'],
+  },
   { id: 'purchases', sw: 'purchases', any: ['purchases.create', 'payments.create'] },
   { id: 'expenses', sw: 'expenses', any: ['expenses.create'] },
   { id: 'stock', sw: 'stock' },
@@ -64,7 +71,13 @@ export const MODULE_ACCESS: { id: ModuleId; sw?: string; any?: string[] }[] = [
   {
     id: 'accounting',
     sw: 'reports',
-    any: ['journal.create', 'accounts.manage', 'reports.financial', 'items.manage', 'locations.manage'],
+    any: [
+      'journal.create',
+      'accounts.manage',
+      'reports.financial',
+      'items.manage',
+      'locations.manage',
+    ],
   },
   { id: 'contacts', sw: 'contacts' },
   { id: 'employees', sw: 'people', any: ['employees.manage', 'payroll.run'] },
@@ -75,8 +88,11 @@ export const MODULE_ACCESS: { id: ModuleId; sw?: string; any?: string[] }[] = [
   { id: 'setup', any: ['settings.manage'] },
 ];
 
-export function visibleIds(b: { can: (p: string) => boolean; on: (m: string) => boolean }): ModuleId[] {
-  return MODULE_ACCESS.filter((m) => (!m.sw || b.on(m.sw)) && (!m.any || m.any.some((p) => b.can(p)))).map(
-    (m) => m.id,
-  );
+export function visibleIds(b: {
+  can: (p: string) => boolean;
+  on: (m: string) => boolean;
+}): ModuleId[] {
+  return MODULE_ACCESS.filter(
+    (m) => (!m.sw || b.on(m.sw)) && (!m.any || m.any.some((p) => b.can(p))),
+  ).map((m) => m.id);
 }

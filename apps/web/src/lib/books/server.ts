@@ -54,7 +54,10 @@ export const toTxRow = (t: DbTx): TxRow => ({
 
 /** Reads every row of a query in pages (PostgREST returns at most 1,000 rows per request). */
 async function all<T>(
-  q: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+  q: (
+    from: number,
+    to: number,
+  ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
 ): Promise<T[]> {
   const out: T[] = [];
   for (let from = 0; ; from += PAGE) {
@@ -94,9 +97,9 @@ export async function handleSync(sb: SupabaseClient, req: SyncRequest): Promise<
 
   const [{ data: orgRow, error: orgErr }, { data: rateRows }] = await Promise.all([
     sb.from('organizations').select(ORG_COLS).eq('id', org).single(),
-    sb.from('statutory_rates').select(
-      'code, value, valid_from, valid_to, source_title, source_url, verified_on',
-    ),
+    sb
+      .from('statutory_rates')
+      .select('code, value, valid_from, valid_to, source_title, source_url, verified_on'),
   ]);
   if (orgErr || !orgRow) throw Object.assign(new Error('Organisation not found'), { status: 404 });
   const orgData = orgRow as OrgRow & { id: string };
@@ -124,7 +127,11 @@ async function putRecord(
   r: NonNullable<SyncRequest['records']>[number],
 ): Promise<RecordResult> {
   const schema = recordSchemas[r.kind as RecordKind];
-  if (!schema || (!r.deleted && !schema.safeParse(r.data).success) || r.id !== (r.data as { id?: string })?.id)
+  if (
+    !schema ||
+    (!r.deleted && !schema.safeParse(r.data).success) ||
+    r.id !== (r.data as { id?: string })?.id
+  )
     return { kind: r.kind, id: r.id, ok: false, code: 'INVALID' };
   const { data, error } = await sb.rpc('put_record', {
     p_org: org,
@@ -227,7 +234,14 @@ async function pushEntries(
     }
     const row = data as DbTx;
     byId.set(row.id, row);
-    book.tx.push({ ...t.body, id: row.id, no: row.no, date: row.date, ts: t.ts, seq: Number(row.seq) } as Tx);
+    book.tx.push({
+      ...t.body,
+      id: row.id,
+      no: row.no,
+      date: row.date,
+      ts: t.ts,
+      seq: Number(row.seq),
+    } as Tx);
     results.tx.push({ id: row.id, ok: true, no: row.no, seq: Number(row.seq) });
     changed = true;
   }
@@ -235,7 +249,10 @@ async function pushEntries(
   for (const v of req.voids ?? []) {
     const { data, error } = await sb
       .from('transactions')
-      .update({ voided_at: new Date().toISOString(), void_reason: (v.reason ?? '').slice(0, 200) || null })
+      .update({
+        voided_at: new Date().toISOString(),
+        void_reason: (v.reason ?? '').slice(0, 200) || null,
+      })
       .eq('id', v.id)
       .eq('org_id', org)
       .select('id')
@@ -285,7 +302,11 @@ async function project(org: string, orgRow: OrgRow): Promise<'ok' | 'skipped'> {
   }
 }
 
-async function pullSince(sb: SupabaseClient, org: string, since: number): Promise<SyncResponse['pull']> {
+async function pullSince(
+  sb: SupabaseClient,
+  org: string,
+  since: number,
+): Promise<SyncResponse['pull']> {
   const [{ data: t, error: e1 }, { data: r, error: e2 }] = await Promise.all([
     sb
       .from('transactions')
@@ -308,14 +329,16 @@ async function pullSince(sb: SupabaseClient, org: string, since: number): Promis
     tx = tx.filter((x) => Number(x.rev) <= cap);
     recs = recs.filter((x) => Number(x.rev) <= cap);
   }
-  const rev = Math.max(
-    since,
-    ...tx.map((x) => Number(x.rev)),
-    ...recs.map((x) => Number(x.rev)),
-  );
+  const rev = Math.max(since, ...tx.map((x) => Number(x.rev)), ...recs.map((x) => Number(x.rev)));
   return {
     tx: tx.map(toTxRow),
-    records: recs.map(({ kind, id, data, version, deleted }) => ({ kind, id, data, version, deleted })),
+    records: recs.map(({ kind, id, data, version, deleted }) => ({
+      kind,
+      id,
+      data,
+      version,
+      deleted,
+    })),
     rev,
     more,
   };

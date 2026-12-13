@@ -6,7 +6,15 @@ import type { LocalTx } from '@/lib/local/db';
 import { ConfirmBtn, Empty, fmt, qf, useB, useErr, useToast } from './kit';
 import { useBooks, type Books } from './provider';
 
-export const EXPENSE_KEYS = ['rent', 'wages', 'power', 'transport', 'licence', 'airtime', 'other'] as const;
+export const EXPENSE_KEYS = [
+  'rent',
+  'wages',
+  'power',
+  'transport',
+  'licence',
+  'airtime',
+  'other',
+] as const;
 
 /** Payment methods in display order, with names in the user's language. */
 export function usePayOpts(withCredit?: string): [string, string][] {
@@ -37,7 +45,10 @@ export function useWhOpts(): [string, string][] {
 export function useItemOpts(filter?: (i: Item) => boolean): [string, string][] {
   const b = useBooks();
   return useMemo(
-    () => b.book.items.filter((i) => !filter || filter(i)).map((i) => [i.id, i.name] as [string, string]),
+    () =>
+      b.book.items
+        .filter((i) => !filter || filter(i))
+        .map((i) => [i.id, i.name] as [string, string]),
     [b.book.items, filter],
   );
 }
@@ -70,10 +81,23 @@ export function useTxDesc() {
       switch (tx.type) {
         case 'sale':
           return tx.inv
-            ? [t('desc.invoice', { who: tx.customer ?? '', due: label(tx.due ?? tx.date) }), d.total]
-            : [t('desc.sale', { pay: pay(tx.pay), who: tx.customer || t('walkIn'), n: tx.lines.length }), d.total];
+            ? [
+                t('desc.invoice', { who: tx.customer ?? '', due: label(tx.due ?? tx.date) }),
+                d.total,
+              ]
+            : [
+                t('desc.sale', {
+                  pay: pay(tx.pay),
+                  who: tx.customer || t('walkIn'),
+                  n: tx.lines.length,
+                }),
+                d.total,
+              ];
         case 'purchase':
-          return [t('desc.purchase', { who: tx.supplier || t('supplier'), pay: pay(tx.pay) }), d.total];
+          return [
+            t('desc.purchase', { who: tx.supplier || t('supplier'), pay: pay(tx.pay) }),
+            d.total,
+          ];
         case 'expense':
           return [`${tx.note || t(`exp.${tx.cat}`)} · ${pay(tx.pay)}`, tx.amount];
         case 'receipt':
@@ -101,25 +125,49 @@ export function useTxDesc() {
                 ? t('desc.short', { amount: fmt(Math.abs(v)) })
                 : t('desc.extra', { amount: fmt(Math.abs(v)) })
               : t('desc.nothingMissing');
-          return [t('desc.vanclose', { van: whName(b, tx.van) }) + (tx.rep ? ' · ' + tx.rep : '') + ' · ' + tail, null];
+          return [
+            t('desc.vanclose', { van: whName(b, tx.van) }) +
+              (tx.rep ? ' · ' + tx.rep : '') +
+              ' · ' +
+              tail,
+            null,
+          ];
         }
         case 'transfer':
           if (tx.lines)
             return [
-              t('desc.transferMany', { n: tx.lines.length, from: whName(b, tx.from), to: whName(b, tx.to) }) +
-                (tx.rep ? ' · ' + tx.rep : ''),
+              t('desc.transferMany', {
+                n: tx.lines.length,
+                from: whName(b, tx.from),
+                to: whName(b, tx.to),
+              }) + (tx.rep ? ' · ' + tx.rep : ''),
               null,
             ];
           return [
-            t('desc.transfer', { qty: qf(tx.qty ?? 0), item: item(tx.item ?? ''), from: whName(b, tx.from), to: whName(b, tx.to) }),
+            t('desc.transfer', {
+              qty: qf(tx.qty ?? 0),
+              item: item(tx.item ?? ''),
+              from: whName(b, tx.from),
+              to: whName(b, tx.to),
+            }),
             null,
           ];
         case 'adjust':
-          return [t('desc.adjust', { qty: qf(tx.qty), item: item(tx.item), why: tx.reason || t('desc.loss') }), null];
+          return [
+            t('desc.adjust', {
+              qty: qf(tx.qty),
+              item: item(tx.item),
+              why: tx.reason || t('desc.loss'),
+            }),
+            null,
+          ];
         case 'opening':
           return [t('desc.opening', { wh: whName(b, tx.wh) }), null];
         case 'journal':
-          return [t('desc.journal', { memo: tx.memo ?? '' }), tx.lines.reduce((a, l) => a + l.dr, 0)];
+          return [
+            t('desc.journal', { memo: tx.memo ?? '' }),
+            tx.lines.reduce((a, l) => a + l.dr, 0),
+          ];
         case 'payroll':
           return [t('desc.payroll', { month: tx.month, n: tx.lines.length }), d.total];
         case 'salarypay':
@@ -127,7 +175,10 @@ export function useTxDesc() {
         case 'remit':
           return [t('desc.remit', { acc: accName(tx.acc), pay: pay(tx.pay) }), tx.amount];
         case 'cashdiff':
-          return [t(tx.amount >= 0 ? 'desc.cashOver' : 'desc.cashShort', { note: tx.note ?? '' }), Math.abs(tx.amount)];
+          return [
+            t(tx.amount >= 0 ? 'desc.cashOver' : 'desc.cashShort', { note: tx.note ?? '' }),
+            Math.abs(tx.amount),
+          ];
         case 'produce':
           return [t('desc.produce', { qty: qf(tx.outQty), item: item(tx.out) }), d.total];
       }
@@ -154,7 +205,10 @@ export function TxList({ filter, limit = 30 }: { filter?: (t: Tx) => boolean; li
         const [d, amt] = desc(tx);
         const extra = tx as Tx & { cu?: string; vref?: string; vcu?: string };
         return (
-          <li key={tx.id} className="flex items-center justify-between gap-2 border-t border-line py-2 first:border-0">
+          <li
+            key={tx.id}
+            className="flex items-center justify-between gap-2 border-t border-line py-2 first:border-0"
+          >
             <div className="min-w-0">
               <b className="block break-words">{d}</b>
               <span className="text-xs text-muted">
@@ -166,7 +220,10 @@ export function TxList({ filter, limit = 30 }: { filter?: (t: Tx) => boolean; li
               </span>
             </div>
             {canVoid && !(b.book.settings.lock && tx.date <= b.book.settings.lock) ? (
-              <ConfirmBtn again={t('tapAgain')} onConfirm={() => void voidTx(b.orgId, tx.id).then(() => toast(t('voided')))}>
+              <ConfirmBtn
+                again={t('tapAgain')}
+                onConfirm={() => void voidTx(b.orgId, tx.id).then(() => toast(t('voided')))}
+              >
                 {t('void')}
               </ConfirmBtn>
             ) : null}
@@ -189,7 +246,11 @@ export function useSaveTx() {
   const [busy, setBusy] = useState(false);
   const save = useCallback(
     async (date: string, body: TxBody, opts: SaveOptions = {}): Promise<SaveResult> => {
-      const problem = checkTx({ book: b.book, contacts: b.contacts, R: b.R, chart: b.chart }, date, body);
+      const problem = checkTx(
+        { book: b.book, contacts: b.contacts, R: b.R, chart: b.chart },
+        date,
+        body,
+      );
       if (problem) return { ok: false, error: err(problem.code, problem.params) };
       setBusy(true);
       try {
@@ -217,7 +278,8 @@ export function ageOf(b: Books, name: string): number {
 /** Names that have bought from the business or are saved as customers. */
 export function knownCustomers(b: Books): string[] {
   const m = new Set<string>();
-  for (const x of b.book.tx) if (!x.void && x.type === 'sale' && x.customer && x.customer !== 'Walk-in') m.add(x.customer);
+  for (const x of b.book.tx)
+    if (!x.void && x.type === 'sale' && x.customer && x.customer !== 'Walk-in') m.add(x.customer);
   for (const c of b.contacts) if (c.role !== 'supplier') m.add(c.name);
   return [...m].sort();
 }
@@ -238,7 +300,8 @@ export function vatRateOf(b: Books, it: Item): number {
   if (s.tax !== 'vat' || !s.pexc) return 0;
   return it.vat === 'std' ? (s.vatRate ?? 0) : it.vat === 'red' ? (s.vatRed ?? 0) : 0;
 }
-export const toInc = (b: Books, it: Item, c: number) => Math.round(c * (1 + vatRateOf(b, it) / 100));
+export const toInc = (b: Books, it: Item, c: number) =>
+  Math.round(c * (1 + vatRateOf(b, it) / 100));
 export const fromInc = (b: Books, it: Item, c: number) => {
   const r = vatRateOf(b, it);
   return r ? Math.round(c / (1 + r / 100)) : c;
@@ -248,7 +311,17 @@ export function newId(): string {
   return crypto.randomUUID();
 }
 
-export function DateIn({ value, onChange, id, label: l }: { value: string; onChange: (v: string) => void; id: string; label: string }) {
+export function DateIn({
+  value,
+  onChange,
+  id,
+  label: l,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  id: string;
+  label: string;
+}) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <label htmlFor={id} className="text-sm font-semibold">
