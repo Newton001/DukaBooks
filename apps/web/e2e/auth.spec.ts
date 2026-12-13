@@ -68,7 +68,7 @@ test('sign up with email, confirm, and set up the business', async ({ page }) =>
   await expect(page).toHaveURL(/\/home$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Welcome, Wanjiru Kamau');
   await expect(page.getByTestId('org-name')).toHaveText('Mama Mboga Shop');
-  await expect(page.getByTestId('start-here').getByRole('listitem').first()).toContainText('done');
+  await expect(page.getByTestId('start-here').getByRole('listitem').first()).toContainText(/done/i);
 });
 
 test('the owner invites a cashier by phone', async ({ page }) => {
