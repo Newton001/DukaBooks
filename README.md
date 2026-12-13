@@ -1,78 +1,30 @@
-# Duka Books
+This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
-Cloud bookkeeping, stock and POS for Kenyan shops (dukas) and SMEs. M-Pesa first, KRA eTIMS ready, works offline, built for low-end Android phones.
+## Getting Started
 
-Status: **M0 (foundation)**. See [CHANGELOG.md](CHANGELOG.md) and [docs/decisions.md](docs/decisions.md).
+First, run the development server:
 
-## Repository layout
-
-| Path                    | What it is                                                                                                                    |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `apps/web`              | Next.js 16 app (App Router, Cache Components, Tailwind 4). Standalone output for self-hosting.                                |
-| `packages/ledger`       | The double-entry posting and replay engine and all reports. Pure TypeScript: runs in the browser (offline) and on the server. |
-| `packages/integrations` | Contracts for Daraja, eTIMS, messaging, payment links and OCR. Implementations arrive in M3 to M7.                            |
-| `packages/ui`           | Brand tokens.                                                                                                                 |
-| `supabase`              | Migrations (schema, RLS, triggers), Supabase CLI config, and database tests.                                                  |
-| `reference/prototype`   | The original single-file prototype. The functional spec, and the source of the golden test fixtures.                          |
-
-## Requirements
-
-- Node.js 22 or later (developed on 26 LTS), pnpm 12 (`npm i -g pnpm`)
-- For running Supabase locally: Docker and the Supabase CLI (`pnpm dlx supabase`). Not needed for the tests.
-
-## Setup
-
-```sh
-pnpm install
-cp .env.example apps/web/.env.local   # fill in Supabase values when you have them
-pnpm dev                               # http://localhost:3000
+```bash
+pnpm dev
 ```
 
-The app runs without Supabase credentials: the home page and the sample duka (`/demo`) need none. Anything that signs in needs them.
+Open [http://localhost:3000/design-system](http://localhost:3000/design-system) with your browser to see the default empty route.
 
-## Tests
+You can start editing the default empty page by modifying `app/design-system/page.tsx`. The page auto-updates as you edit the file.
 
-```sh
-pnpm test          # ledger golden + property tests, and database tests (RLS, triggers) on PGlite
-pnpm lint
-pnpm typecheck
-pnpm --filter @duka/web build && pnpm --filter @duka/web e2e   # Playwright, desktop and 360 px Android
-```
+This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
-- **Golden tests** (`packages/ledger/test/golden.test.ts`) check the port against fixtures produced by running the prototype's own code (`pnpm --filter @duka/ledger golden` regenerates them).
-- **Property tests** generate random valid transaction streams, entered in random order, and check that every entry balances, the trial balance, balance sheet and cash flow differences are 0, and stock value matches the inventory account.
-- **Database tests** (`supabase/tests`) run every migration on an in-process Postgres and attack it: cross-tenant reads and writes, editing or deleting entries, posting into a closed period, unbalanced journals, role permissions.
+## Learn More
 
-## Environment variables
+To learn more about Next.js, take a look at the following resources:
 
-See [.env.example](.env.example). Secrets only ever come from the environment or the host's secret store.
+- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
+- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
 
-| Variable                               | Where           | Notes                                                           |
-| -------------------------------------- | --------------- | --------------------------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`             | build + runtime | Required in production                                          |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | build + runtime | Required in production. Safe in the browser; RLS protects data  |
-| `SUPABASE_SECRET_KEY`                  | runtime, server | Required in production. Bypasses RLS: webhooks and jobs only    |
-| `NEXT_PUBLIC_APP_URL`                  | build + runtime | Required in production                                          |
-| `APP_ENV`                              | runtime         | `production` makes the server refuse to start without the above |
+You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
 
-## Database
+## Deploy on Vercel
 
-```sh
-pnpm dlx supabase start          # local stack (Docker), applies supabase/migrations
-pnpm dlx supabase db push        # apply migrations to the linked project (ask first: see brief section 8)
-```
+The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
-## Deploy
-
-Two targets are prepared. Which one to use is still to be decided: see [docs/deploy.md](docs/deploy.md).
-
-- **Self-hosted**: `Dockerfile` builds the standalone server; run it behind a reverse proxy with TLS. Health check: `GET /api/health`.
-- **Vercel**: import the repo, set the root directory to `apps/web`, add the environment variables.
-
-## Ground rules (from the brief)
-
-- The double-entry ledger is the single source of truth. Entries are voided, never deleted.
-- Money is integer cents. Stock is weighted average, replayed in date order.
-- Tax and statutory rates live in `statutory_rates` (effective-dated, with source and verification date). Never hard-coded.
-- The period lock is enforced in the database.
-- The product is not KRA-certified and must never say it is.
+Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.

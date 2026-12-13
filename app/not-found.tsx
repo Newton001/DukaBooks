@@ -1,0 +1,1 @@
+export default function NotFound(){return <main className="main-content"><section className="card p-8 space-y-4"><p className="eyebrow">DUKA BOOKS</p><h1>This page is not in your books.</h1><p className="muted">The address may be outdated. Your workspace is still available.</p><a href="/" className="primary inline-block">Open workspace</a></section></main>}

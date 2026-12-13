@@ -1,4 +1,6 @@
-packages:
-  - 'apps/*'
-  - 'packages/*'
-  - 'supabase'
+onlyBuiltDependencies:
+  - "@parcel/watcher"
+  - "@swc/core"
+  - msw
+  - sharp
+  - unrs-resolver
