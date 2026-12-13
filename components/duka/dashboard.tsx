@@ -58,7 +58,17 @@ export function Overview(p: ModuleProps & { lowStock: boolean }) {
 
   const byMethod = METHODS.map((m) => ({
     ...m,
-    value: inRange.filter((t) => methodOf(t.pay) === m.id).reduce((s, t) => s + totalOf(t), 0),
+    // A split sale counts each part under its own method.
+    value: inRange.reduce(
+      (s, t) =>
+        s +
+        (t.pay === 'split'
+          ? (t.splits || []).filter((x: RecordData) => methodOf(x.pay) === m.id).reduce((a: number, x: RecordData) => a + num(x.amount), 0)
+          : methodOf(t.pay) === m.id
+            ? totalOf(t)
+            : 0),
+      0,
+    ),
   }))
   const balances = invoiceBalances(b)
   const labels = Object.fromEntries(payOpts(b, 'Credit'))
@@ -158,7 +168,7 @@ export function Overview(p: ModuleProps & { lowStock: boolean }) {
                     <td>
                       <span className="method">
                         <MethodIcon pay={t.pay} />
-                        {labels[t.pay] || t.pay}
+                        {t.pay === 'split' ? 'Split' : t.pay === 'deposit' ? 'Lipa Pole Pole' : labels[t.pay] || t.pay}
                       </span>
                     </td>
                     <td>

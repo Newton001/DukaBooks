@@ -19,6 +19,7 @@ import {
   Share2,
   ShoppingCart,
   Smartphone,
+  Split,
   Store,
   Trash2,
   UserRound,
@@ -47,6 +48,7 @@ import {
 } from '@/lib/duka/engine'
 import { exportInvoice } from '@/lib/duka/exports'
 import { Action, DataTable, Grid, Input, Panel, Select } from './operations'
+import { CameraScan, Laybys, Recurring } from './finance'
 
 type CartLine = { item: string; qty: number; price: number; pack?: string }
 type Mode = 'sale' | 'invoice' | 'quote' | 'creditnote'
@@ -125,6 +127,8 @@ export function POS(
   const [cartView, CartView] = useState(false) // phones: product list or checkout
   const [more, More] = useState(false)
   const [done, Done] = useState<RecordData | null>(null)
+  const [splits, Splits] = useState<{ pay: string; amount: string }[]>([])
+  const [cam, Cam] = useState(false)
   const search = useRef<HTMLInputElement>(null)
   const total = r2(lines.reduce((a, l) => a + l.qty * l.price, 0))
   function update(i: number, change: Partial<CartLine>) {
@@ -155,7 +159,7 @@ export function POS(
     else L([...lines, { item: id, qty: 1, price: toInc(book, it, priceOf(it, tier)) }])
   }
   function snapshot() {
-    return { lines: structuredClone(lines), customer, wh, pay, tier, rep, cu, due, note, date, mode }
+    return { lines: structuredClone(lines), customer, wh, pay, tier, rep, cu, due, note, date, mode, ...(pay === 'split' ? { splits: splitData() } : {}) }
   }
   function reset() {
     L([])
@@ -165,6 +169,18 @@ export function POS(
     HeldId('')
     SetPhone('')
     Open(-1)
+    Splits([])
+    if (pay === 'split') P(S(book).pay)
+  }
+  function splitData() {
+    return splits.map((x) => ({ pay: x.pay, amount: r2(num(x.amount)) })).filter((x) => x.amount > 0)
+  }
+  function startSplit() {
+    P('split')
+    Splits([
+      { pay: 'mpesa', amount: '' },
+      { pay: 'cash', amount: '' },
+    ])
   }
   function validate(b: Book, kind: Mode) {
     lockCheck(b, date)
@@ -183,7 +199,14 @@ export function POS(
       )
         throw Error('Check product quantities and prices.')
     })
-    if (!payOpts(b, 'Customer credit').some((x) => x[0] === pay))
+    if (pay === 'split') {
+      if (kind !== 'sale') throw Error('Split payments are for till sales. Choose one method for this document.')
+      const parts = splitData()
+      if (parts.length < 2) throw Error('Enter amounts for at least two payment methods.')
+      if (parts.some((x) => !payOpts(b).some((o) => o[0] === x.pay))) throw Error('Select a valid account for each part.')
+      const sum = r2(parts.reduce((s, x) => s + x.amount, 0))
+      if (Math.abs(sum - total) > 0.005) throw Error(`The parts add up to ${fmt2(sum)}, not ${fmt2(total)}.`)
+    } else if (!payOpts(b, 'Customer credit').some((x) => x[0] === pay))
       throw Error('Select a valid payment account.')
     const named = customer.trim()
     if (
@@ -276,6 +299,12 @@ export function POS(
       (!cat || i.cat === cat) && (i.name + ' ' + (i.code || '')).toLowerCase().includes(query.toLowerCase()),
   )
   const payLabel = Object.fromEntries(payOpts(book, 'Customer credit'))
+  const payName = (x: RecordData) =>
+    x.pay === 'split'
+      ? 'Split: ' + (x.splits || []).map((y: RecordData) => payLabel[y.pay] || y.pay).join(' + ')
+      : x.pay === 'deposit'
+        ? 'Lipa Pole Pole'
+        : payLabel[x.pay] || x.pay
   const otherPays = payOpts(book, 'Customer credit').filter((x) => x[0] !== 'mpesa' && x[0] !== 'cash')
   const count = lines.reduce((s, l) => s + l.qty, 0)
   const title =
@@ -293,7 +322,9 @@ export function POS(
         ? 'Post credit note'
         : mode === 'invoice'
           ? 'Save invoice'
-          : pay === 'mpesa'
+          : pay === 'split'
+            ? 'Complete split sale'
+            : pay === 'mpesa'
             ? 'Record M-Pesa payment'
             : pay === 'cash'
               ? 'Complete cash sale'
@@ -322,11 +353,13 @@ export function POS(
         <div className="done-mark" aria-hidden>
           <CircleCheck size={64} strokeWidth={2.4} />
         </div>
-        <h2>{done.pay === 'mpesa' || done.pay === 'cash' ? 'Payment received' : 'Sale recorded'}</h2>
+        <h2>{['mpesa', 'cash', 'split'].includes(done.pay) ? 'Payment received' : 'Sale recorded'}</h2>
         <strong className="done-amount">{fmt2(done.total)}</strong>
         <span className="done-method">
           {done.pay === 'mpesa' ? <Smartphone size={20} /> : done.pay === 'cash' ? <Banknote size={20} /> : <Wallet size={20} />}
-          {payLabel[done.pay] || done.pay}
+          {done.pay === 'split'
+            ? done.splits.map((x: RecordData) => `${payLabel[x.pay] || x.pay} ${fmt2(x.amount)}`).join(' + ')
+            : payLabel[done.pay] || done.pay}
         </span>
         <dl className="done-rows">
           <div>
@@ -412,12 +445,28 @@ export function POS(
               title="Use a USB or Bluetooth barcode scanner: scan with the search box selected"
               onClick={() => {
                 Q('')
-                search.current?.focus()
-                p.notify('Ready to scan: scan the barcode now.')
+                if (typeof window !== 'undefined' && window.BarcodeDetector) Cam(true)
+                else {
+                  search.current?.focus()
+                  p.notify('Ready to scan: scan the barcode now.')
+                }
               }}
             >
               <ScanBarcode size={22} aria-hidden /> Scan barcode
             </button>
+            {cam && (
+              <CameraScan
+                onClose={() => Cam(false)}
+                onCode={(code) => {
+                  Cam(false)
+                  const hit = sellable.find((i) => (i.code || '').toLowerCase() === code.trim().toLowerCase())
+                  if (hit) {
+                    add(hit.id)
+                    p.notify(hit.name + ' added')
+                  } else p.notify('No product has the code ' + code + '. Add it to the product in Inventory.')
+                }}
+              />
+            )}
           </div>
           {usedCats.length > 0 && (
             <div className="chips" role="group" aria-label="Categories">
@@ -600,9 +649,13 @@ export function POS(
                   <Banknote size={22} aria-hidden /> Cash
                   {pay === 'cash' && <CircleCheck size={20} className="tick" aria-hidden />}
                 </button>
-                <label className={'pay-other ' + (pay !== 'mpesa' && pay !== 'cash' ? 'active' : '')}>
+                <label className={'pay-other ' + (pay !== 'mpesa' && pay !== 'cash' && pay !== 'split' ? 'active' : '')}>
                   <Wallet size={22} aria-hidden />
-                  <select aria-label="Other payment account" value={pay !== 'mpesa' && pay !== 'cash' ? pay : ''} onChange={(e) => P(e.target.value)}>
+                  <select
+                    aria-label="Other payment account"
+                    value={pay !== 'mpesa' && pay !== 'cash' && pay !== 'split' ? pay : ''}
+                    onChange={(e) => P(e.target.value)}
+                  >
                     <option value="" disabled>
                       Other
                     </option>
@@ -615,6 +668,71 @@ export function POS(
                 </label>
               </div>
             </>
+          )}
+          {mode === 'sale' && (
+            <button
+              type="button"
+              className="more-toggle"
+              aria-pressed={pay === 'split'}
+              onClick={() => (pay === 'split' ? (P(S(book).pay), Splits([])) : startSplit())}
+            >
+              <Split size={16} aria-hidden /> {pay === 'split' ? 'Pay with one method' : 'Split payment'}
+            </button>
+          )}
+          {pay === 'split' && mode === 'sale' && (
+            <div className="split-box">
+              {splits.map((x, i) => (
+                <div className="split-row" key={i}>
+                  <select
+                    className="input"
+                    aria-label={`Part ${i + 1} account`}
+                    value={x.pay}
+                    onChange={(e) => Splits(splits.map((y, j) => (j === i ? { ...y, pay: e.target.value } : y)))}
+                  >
+                    {payOpts(book).map(([id, name]) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    className="input"
+                    type="number"
+                    min="0"
+                    step="any"
+                    inputMode="decimal"
+                    placeholder="Amount"
+                    aria-label={`Part ${i + 1} amount`}
+                    value={x.amount}
+                    onChange={(e) => Splits(splits.map((y, j) => (j === i ? { ...y, amount: e.target.value } : y)))}
+                    onFocus={() => {
+                      if (x.amount !== '') return
+                      const rest = r2(total - splits.reduce((s, y, j) => s + (j === i ? 0 : num(y.amount)), 0))
+                      // Fill in what is left once another part has an amount.
+                      if (rest > 0 && rest < total) Splits(splits.map((y, j) => (j === i ? { ...y, amount: String(rest) } : y)))
+                    }}
+                  />
+                  {splits.length > 2 && (
+                    <button className="icon-btn" aria-label={`Remove part ${i + 1}`} onClick={() => Splits(splits.filter((_, j) => j !== i))}>
+                      <Trash2 size={18} />
+                    </button>
+                  )}
+                </div>
+              ))}
+              <div className="split-foot">
+                <button type="button" className="link-btn" onClick={() => Splits([...splits, { pay: 'bank', amount: '' }])}>
+                  <Plus size={16} aria-hidden /> Add method
+                </button>
+                {(() => {
+                  const left = r2(total - splits.reduce((s, y) => s + num(y.amount), 0))
+                  return (
+                    <span className={Math.abs(left) > 0.005 ? 'warning' : 'muted'}>
+                      {Math.abs(left) <= 0.005 ? 'Fully covered' : left > 0 ? `${fmt2(left)} still to pay` : `${fmt2(-left)} too much`}
+                    </span>
+                  )
+                })()}
+              </div>
+            </div>
           )}
           {pay === 'mpesa' && mode !== 'quote' && mode !== 'creditnote' && (
             <label className="phone-field">
@@ -736,6 +854,7 @@ export function POS(
                       C(h.customer || '')
                       W(h.wh || wh)
                       P(h.pay || 'cash')
+                      Splits((h.splits || []).map((x: RecordData) => ({ pay: x.pay, amount: String(x.amount) })))
                       T(h.tier || '')
                       Rep(h.rep || '')
                       CU(h.cu || '')
@@ -780,7 +899,7 @@ export function POS(
                 <td className={td}>{x.date}</td>
                 <td className={td}>{x.no}</td>
                 <td className={td}>{x.customer || 'Walk-in'}</td>
-                <td className={td}>{payLabel[x.pay] || x.pay}</td>
+                <td className={td}>{payName(x)}</td>
                 <td className={td}>{fmt2(totalOf(x))}</td>
                 <td className={td}>
                   <Action onClick={() => exportInvoice(book, x)}>PDF</Action>
@@ -971,6 +1090,8 @@ export function Sales(p: ModuleProps) {
           ['new', 'Create invoice'],
           ['receipts', 'Receive payment'],
           ['quotes', 'Quotations'],
+          ['layby', 'Lipa Pole Pole'],
+          ['recurring', 'Recurring invoices'],
           ['returns', 'Credit notes & empties'],
         ].map(([id, label]) => (
           <Action
@@ -990,6 +1111,8 @@ export function Sales(p: ModuleProps) {
           {a.error}
         </p>
       )}
+      {tab === 'layby' && !convert && <Laybys {...p} />}
+      {tab === 'recurring' && !convert && <Recurring {...p} />}
       {(tab === 'new' || convert) && (
         <POS
           key={convert?.id || 'new-invoice'}

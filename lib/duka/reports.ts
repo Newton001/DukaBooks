@@ -147,6 +147,8 @@ export function makeReport(
       '2130',
       '2140',
       '2150',
+      '2200',
+      '2300',
       ...book.coa.filter((x) => ['cl', 'll'].includes(x.type)).map((x) => x.code),
     ]
     const equity = ['3000', '3100', ...book.coa.filter((x) => x.type === 'eq').map((x) => x.code)]

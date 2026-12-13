@@ -48,9 +48,12 @@ export const ACC: Record<string, string> = {
   '2130': 'SHIF payable',
   '2140': 'Housing Levy payable',
   '2150': 'Net salaries payable',
+  '2200': 'Customer deposits (Lipa Pole Pole)',
+  '2300': 'Loans payable',
   '3000': 'Owner’s capital',
   '3100': 'Owner’s drawings',
   '4000': 'Sales',
+  '4900': 'Forfeited lay-by deposits',
   '5000': 'Cost of goods sold',
   '5100': 'Stock losses',
   '5300': 'Production labour and overhead applied',
@@ -58,6 +61,7 @@ export const ACC: Record<string, string> = {
   '6100': 'Salaries and wages',
   '6110': 'Employer NSSF',
   '6120': 'Employer Housing Levy',
+  '6200': 'Loan interest',
 }
 Object.values(EXP).forEach((e: any) => (ACC[e[0]] = e[1]))
 export const COA_TYPES = [
@@ -90,6 +94,10 @@ export const PFX: Record<string, string> = {
   produce: 'MF',
   cashdiff: 'CD',
   journal: 'J',
+  laydep: 'LD',
+  layrefund: 'LR',
+  loan: 'L',
+  loanpay: 'LP',
 }
 export function norm(s: any): Book {
   ;[
@@ -105,6 +113,9 @@ export function norm(s: any): Book {
     'reps',
     'tiers',
     'cats',
+    'laybys',
+    'recurring',
+    'recs',
   ].forEach((k) => {
     if (!Array.isArray(s[k])) s[k] = []
   })
@@ -151,6 +162,7 @@ export const payAcc = (s: Book, p: string) =>
     mpesa: '1010',
     bank: '1020',
     credit: '1100',
+    deposit: '2200',
     ...Object.fromEntries(s.payaccs.map((a) => [a.id, a.code])),
   })[p]
 export const cashCodes = (s: Book) => ['1000', '1010', '1020', ...s.payaccs.map((p) => p.code)]
@@ -196,7 +208,9 @@ export function replay(s: Book): Replay {
     debQ: RecordData = {},
     credQ: RecordData = {},
     der: RecordData = {},
-    moves: RecordData[] = []
+    moves: RecordData[] = [],
+    layPaid: RecordData = {},
+    loans: RecordData = {}
   let cur: any
   s.items.forEach((i) => {
     stock[i.id] = Object.fromEntries(s.whs.map((w) => [w.id, 0]))
@@ -317,10 +331,20 @@ export function replay(s: Book): Replay {
             qty[l.item] -= l.qty
           } else recv(l.item, tx.wh, l.qty, cost)
         })
+        // A split sale debits each paying account for its share; any rounding sits on the first.
+        const paid: any[] =
+          sg === 1 && Array.isArray(tx.splits) && tx.splits.length
+            ? tx.splits.map((x: any, i: number) => [
+                payAcc(s, x.pay),
+                num(x.amount) +
+                  (i === 0 ? t - tx.splits.reduce((a: number, y: any) => a + num(y.amount), 0) : 0),
+                0,
+              ])
+            : [[pa(tx.pay, '1100'), t, 0]]
         const lines =
           sg === 1
             ? [
-                [pa(tx.pay, '1100'), t, 0],
+                ...paid,
                 ...Object.keys(rv).map((k) => [k, 0, rv[k]]),
                 ...Object.keys(cg).map((k) => [k, cg[k], 0]),
                 ['1200', 0, c],
@@ -458,6 +482,43 @@ export function replay(s: Book): Replay {
           ])
         der[tx.id] = { total: c }
         break
+      case 'laydep':
+        je(tx, 'Lay-by deposit from ' + (tx.customer || ''), [
+          [payAcc(s, tx.pay), tx.amount, 0],
+          ['2200', 0, tx.amount],
+        ])
+        layPaid[tx.layby] = (layPaid[tx.layby] || 0) + tx.amount
+        break
+      case 'layrefund': {
+        const fee = num(tx.fee)
+        je(tx, 'Lay-by cancelled for ' + (tx.customer || ''), [
+          ['2200', tx.amount + fee, 0],
+          [payAcc(s, tx.pay), 0, tx.amount],
+          ['4900', 0, fee],
+        ])
+        layPaid[tx.layby] = (layPaid[tx.layby] || 0) - tx.amount - fee
+        der[tx.id] = { total: tx.amount + fee }
+        break
+      }
+      case 'loan':
+        je(tx, 'Loan from ' + tx.lender, [
+          [payAcc(s, tx.pay), tx.amount, 0],
+          ['2300', 0, tx.amount],
+        ])
+        loans[tx.id] = (loans[tx.id] || 0) + tx.amount
+        break
+      case 'loanpay': {
+        const pr = num(tx.principal),
+          int = num(tx.interest)
+        je(tx, 'Loan repayment ' + (tx.lender || ''), [
+          ['2300', pr, 0],
+          ['6200', int, 0],
+          [payAcc(s, tx.pay), 0, pr + int],
+        ])
+        loans[tx.loan] = (loans[tx.loan] || 0) - pr
+        der[tx.id] = { total: pr + int }
+        break
+      }
       case 'journal':
         je(
           tx,
@@ -522,7 +583,7 @@ export function replay(s: Book): Replay {
         break
     }
   }
-  return { stock, avg, qty, J, deb, cred, debQ, credQ, der, moves }
+  return { stock, avg, qty, J, deb, cred, debQ, credQ, der, moves, layPaid, loans }
 }
 export function accSum(J: RecordData[], acc: string, from?: string | null, to?: string | null) {
   let dr = 0,
@@ -551,7 +612,7 @@ export function plNums(s: Book, R: Replay, f: string, t: string) {
   let sales = -b('4000'),
     cogs = b('5000'),
     exp = 0,
-    oi = 0
+    oi = -b('4900')
   const cats = s.cats.map((c) => c.inc)
   s.coa.forEach((a) => {
     if (a.type === 'inc') {
@@ -561,7 +622,7 @@ export function plNums(s: Book, R: Replay, f: string, t: string) {
     if (a.type === 'cos') cogs += b(a.code)
     if (a.type === 'exp') exp += b(a.code)
   })
-  ;['5100', '5300', '6095', '6100', '6110', '6120', ...Object.values(EXP).map((x: any) => x[0])].forEach(
+  ;['5100', '5300', '6095', '6200', '6100', '6110', '6120', ...Object.values(EXP).map((x: any) => x[0])].forEach(
     (a) => (exp += b(a)),
   )
   return { sales, cogs, gp: sales - cogs, oinc: oi, exp, net: sales - cogs + oi - exp }

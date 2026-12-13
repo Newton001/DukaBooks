@@ -41,6 +41,8 @@ export type Replay = {
   credQ: RecordData
   der: RecordData
   moves: RecordData[]
+  layPaid: RecordData
+  loans: RecordData
 }
 export type ModuleProps = {
   book: Book

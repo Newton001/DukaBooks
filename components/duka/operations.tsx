@@ -24,6 +24,7 @@ import {
   validateStock,
   whName,
 } from '@/lib/duka/engine'
+import { Expiry, Loans, Reconcile } from './finance'
 
 export function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -171,17 +172,19 @@ export function downloadText(name: string, text: string, type = 'application/jso
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-type Line = { item: string; qty: number; price: number; cost: number }
-function Lines({
+export type Line = { item: string; qty: number; price: number; cost: number; exp?: string; lot?: string }
+export function Lines({
   book,
   lines,
   setLines,
   cost = false,
+  expiry = false,
 }: {
   book: Book
   lines: Line[]
   setLines: (x: Line[]) => void
   cost?: boolean
+  expiry?: boolean
 }) {
   function update(i: number, key: string, value: any) {
     setLines(lines.map((l, j) => (i === j ? { ...l, [key]: value } : l)))
@@ -189,7 +192,7 @@ function Lines({
   return (
     <div className="space-y-3">
       {lines.map((l, i) => (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-5" key={i}>
+        <div className={'grid grid-cols-2 gap-3 ' + (expiry ? 'md:grid-cols-7' : 'md:grid-cols-5')} key={i}>
           <Select
             label="Product"
             value={l.item}
@@ -226,13 +229,19 @@ function Lines({
             onChange={(e: any) => update(i, 'qty', num(e.target.value))}
           />
           <Input
-            label={cost ? 'Unit cost (KSh)' : 'Price (KSh)'}
+            label={cost ? 'Unit cost (KES)' : 'Price (KES)'}
             type="number"
             min="0"
             step="any"
             value={cost ? l.cost : l.price}
             onChange={(e: any) => update(i, cost ? 'cost' : 'price', num(e.target.value))}
           />
+          {expiry && (
+            <>
+              <Input label="Expiry date" type="date" value={l.exp || ''} onChange={(e: any) => update(i, 'exp', e.target.value)} />
+              <Input label="Batch no." value={l.lot || ''} onChange={(e: any) => update(i, 'lot', e.target.value)} />
+            </>
+          )}
           <div className="self-end">
             <Action type="button" onClick={() => setLines(lines.filter((_, j) => i !== j))}>
               Remove
@@ -246,7 +255,7 @@ function Lines({
     </div>
   )
 }
-function checkLines(b: Book, lines: Line[]) {
+export function checkLines(b: Book, lines: Line[]) {
   if (!lines.length) throw Error('Add at least one product.')
   lines.forEach((l) => {
     if (!itemById(b, l.item)) throw Error('Select every product.')
@@ -330,17 +339,20 @@ export function Stock(p: ModuleProps) {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap gap-2">
-        {['products', 'movement', 'vans', 'import'].map((t) => (
+        {['products', 'movement', 'expiry', 'vans', 'import'].map((t) => (
           <Action key={t} aria-pressed={tab === t} onClick={() => T(t)}>
             {t === 'movement'
               ? 'Transfer & write-off'
               : t === 'import'
                 ? 'Import stock'
-                : t[0].toUpperCase() + t.slice(1)}
+                : t === 'expiry'
+                  ? 'Expiry dates'
+                  : t[0].toUpperCase() + t.slice(1)}
           </Action>
         ))}
       </div>
       {a.error}
+      {tab === 'expiry' && <Expiry {...p} />}
       {tab === 'products' && (
         <>
           <Panel title="Stock at a glance">
@@ -796,6 +808,27 @@ function Shortage(p: ModuleProps) {
 }
 
 export function Money(p: ModuleProps) {
+  const [tab, T] = useState('book')
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap gap-2">
+        {[
+          ['book', 'Transactions'],
+          ['reconcile', 'Reconcile bank & M-Pesa'],
+          ['loans', 'Loans'],
+        ].map(([id, label]) => (
+          <Action key={id} aria-pressed={tab === id} onClick={() => T(id)}>
+            {label}
+          </Action>
+        ))}
+      </div>
+      {tab === 'book' && <MoneyBook {...p} />}
+      {tab === 'reconcile' && <Reconcile {...p} />}
+      {tab === 'loans' && <Loans {...p} />}
+    </div>
+  )
+}
+function MoneyBook(p: ModuleProps) {
   const { book, mutate, R } = p
   const a = useAction(p)
   const [type, T] = useState('purchase')
@@ -901,7 +934,7 @@ export function Money(p: ModuleProps) {
         </Grid>
         {type === 'purchase' && (
           <>
-            <Lines book={book} lines={lines} setLines={L} cost />
+            <Lines book={book} lines={lines} setLines={L} cost expiry />
             <p className="text-lg font-semibold">
               Total {fmt(lines.reduce((s, l) => s + l.qty * l.cost, 0))}
             </p>

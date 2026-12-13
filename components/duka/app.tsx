@@ -35,6 +35,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import { Overview } from './dashboard'
+import { dueRecurring, expiryLots } from '@/lib/duka/money'
 import {
   Stock,
   Money,
@@ -397,6 +398,20 @@ export default function DukaApp() {
         ...p.book.notes
           .filter((n) => !n.done && n.due && n.due <= todayStr())
           .map((n) => ({ id: 'note' + n.id, text: `${n.text || n.note} (due ${n.due})`, go: 'notes' })),
+        ...expiryLots(p.book, p.R)
+          .filter((l) => l.days <= 30)
+          .slice(0, 8)
+          .map((l) => ({
+            id: 'exp' + l.no + l.item,
+            text: `${p.book.items.find((i) => i.id === l.item)?.name}: ${l.qty} ${l.days < 0 ? 'expired' : `expire in ${l.days} days`}`,
+            go: 'stock',
+          })),
+        ...(dueRecurring(p.book).length
+          ? [{ id: 'recurring', text: `${dueRecurring(p.book).length} recurring invoice(s) due to raise`, go: 'sales' }]
+          : []),
+        ...(p.book.laybys || [])
+          .filter((l: any) => l.status === 'open' && l.due < todayStr())
+          .map((l: any) => ({ id: 'lb' + l.id, text: `Lipa Pole Pole ${l.no} for ${l.customer} is past its date`, go: 'sales' })),
       ]
     : []
   const overQuota =
