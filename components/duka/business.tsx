@@ -1,47 +1,677 @@
-'use client';
+'use client'
 
-import {useEffect,useRef,useState} from 'react';
-import {BusinessAccess,tenantRequest} from '@/lib/duka/tenant-client';
-import {Action,DataTable,Grid,Input,Panel,Select} from './operations';
-import {BusinessClosure} from './business-closure';
+import { useEffect, useRef, useState } from 'react'
+import { BusinessAccess, tenantRequest } from '@/lib/duka/tenant-client'
+import { Action, DataTable, Grid, Input, Panel, Select } from './operations'
+import { BusinessClosure } from './business-closure'
 
-type Member={user_id:string;role:'owner'|'staff';label:string};
-type Invitation={id:string;contact:string;kind:'email'|'phone';status:string;claimed_by?:string;claimant_label?:string;expires_at:string};
-type Product={id:string;name:string;unit:string;price:number;stock:number};
-type Sale={id:string;no:string;date:string;total:number};
-type Catalog={products:Product[];locations:{id:string;name:string}[];sales:Sale[];day:string};
-const cell='border-b p-3 tabular-nums';
-const money=(n:number)=>new Intl.NumberFormat('en-KE',{style:'currency',currency:'KES'}).format(n);
-const message=(e:unknown)=>e instanceof Error?e.message:'Could not complete this action. Please try again.';
-const dateToday=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Africa/Nairobi'});
+type Member = { user_id: string; role: 'owner' | 'staff'; label: string }
+type Invitation = {
+  id: string
+  contact: string
+  kind: 'email' | 'phone'
+  status: string
+  claimed_by?: string
+  claimant_label?: string
+  expires_at: string
+}
+type Product = { id: string; name: string; unit: string; price: number; stock: number }
+type Sale = { id: string; no: string; date: string; total: number }
+type Catalog = { products: Product[]; locations: { id: string; name: string }[]; sales: Sale[]; day: string }
+const cell = 'border-b p-3 tabular-nums'
+const money = (n: number) => new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES' }).format(n)
+const message = (e: unknown) =>
+  e instanceof Error ? e.message : 'Could not complete this action. Please try again.'
+const dateToday = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Africa/Nairobi' })
 
-export function BusinessTools(props:{business:BusinessAccess;onChanged:()=>void}){return <BusinessToolsView key={props.business.id+':'+props.business.role} {...props}/>}
-function BusinessToolsView({business,onChanged}:{business:BusinessAccess;onChanged:()=>void}){
- const [members,setMembers]=useState<Member[]>([]),[invitations,setInvitations]=useState<Invitation[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[contact,setContact]=useState(''),[kind,setKind]=useState<'email'|'phone'>('email'),[link,setLink]=useState(''),[csvKind,setCsvKind]=useState('sales'),[from,setFrom]=useState(()=>dateToday().slice(0,7)+'-01'),[to,setTo]=useState(dateToday);
- const scope=useRef(business.id),lock=useRef(false);scope.current=business.id;
- async function load(){const id=business.id;const data=await tenantRequest('team',id);if(scope.current===id){setMembers(data.members||[]);setInvitations(data.invitations||[])}}
- useEffect(()=>{let alive=true;setMembers([]);setInvitations([]);setLink('');setError('');if(business.role==='owner'){setBusy(true);tenantRequest('team',business.id).then(data=>{if(alive){setMembers(data.members||[]);setInvitations(data.invitations||[])}}).catch(e=>{if(alive)setError(message(e))}).finally(()=>{if(alive)setBusy(false)})}return()=>{alive=false}},[business.id,business.role]);
- async function run(fn:()=>Promise<void>){if(lock.current)return;lock.current=true;setBusy(true);setError('');setNotice('');try{await fn()}catch(e){setError(message(e))}finally{lock.current=false;setBusy(false)}}
- async function changeMember(user:string,role:string){if(!window.confirm(role==='remove'?'Remove this member’s access to this business?':`Change this member’s role to ${role}? Owners can access all financial records and manage staff.`))return;await run(async()=>{await tenantRequest('member',business.id,{user,role});await load();setNotice('Membership updated.');onChanged()})}
- if(business.role!=='owner')return null;
- return <div className="space-y-6"><BusinessClosure business={business}/>{error&&<p className="notice error" role="alert">{error}</p>}{notice&&<p className="notice" role="status">{notice}</p>}<Panel title="Staff & business access"><p className="muted">Manage access to {business.name}. Owners have full financial access. Cashiers can sell, check stock and view only their own sales today.</p><Action disabled={busy} onClick={()=>run(load)}>Refresh members</Action><DataTable head={['Member','Role','Access controls']}>{members.map(member=><tr key={member.user_id}><td className={cell}>{member.label||member.user_id}</td><td className={cell}>{member.role==='owner'?'Owner':'Cashier'}</td><td className={cell}><div className="flex flex-wrap gap-2"><Action disabled={busy} onClick={()=>changeMember(member.user_id,member.role==='owner'?'staff':'owner')}>{member.role==='owner'?'Make cashier':'Make owner'}</Action><Action disabled={busy} onClick={()=>changeMember(member.user_id,'remove')}>Remove access</Action></div></td></tr>)}</DataTable>{!members.length&&<p className="muted">{busy?'Loading members…':'No members to display.'}</p>}<p className="text-sm muted">The primary business owner cannot be removed or demoted here. Role changes are checked by the server.</p></Panel><Panel title="Invite a cashier"><form className="space-y-4" onSubmit={e=>{e.preventDefault();void run(async()=>{const data=await tenantRequest('invite',business.id,{kind,contact:contact.trim()});setLink(data.link||'');setNotice(data.emailSent?'Invitation email requested. You can also share the invitation link below.':kind==='phone'?'Invitation link created. Share it privately with the intended cashier.':'Invitation created. No email delivery was confirmed; share the link below.');await load()})}}><Grid><Select label="Invitation method" value={kind} disabled={busy} options={[["email","Email"],["phone","Phone · share a secure link"]]} onChange={(e:any)=>{setKind(e.target.value);setLink('')}}/><Input label={kind==='email'?'Cashier’s email address':'Cashier’s phone number (include country code)'} type={kind==='email'?'email':'tel'} required value={contact} disabled={busy} onChange={(e:any)=>{setContact(e.target.value);setLink('')}}/></Grid><p className="text-sm muted">{kind==='phone'?'No SMS is sent. Share the link yourself. The recipient must sign in and request access; you must approve their account before they can join.':'The recipient must sign in with the matching verified email address. Invitations grant cashier access, not ownership.'}</p><Action type="submit" disabled={busy||!contact.trim()}>{busy?'Please wait…':'Create invitation'}</Action></form>{link&&<div className="space-y-3"><Input label="Private invitation link" value={link} readOnly onFocus={(e:any)=>e.target.select()}/><Action disabled={busy} onClick={()=>run(async()=>{await navigator.clipboard.writeText(link);setNotice('Invitation link copied. Share it only with the intended recipient.')})}>Copy invitation link</Action></div>}</Panel><Panel title="Pending invitations"><DataTable head={['Recipient','Method','Status / expiry','Actions']}>{invitations.map(invite=><tr key={invite.id}><td className={cell}>{invite.contact}{invite.claimed_by&&<small className="block muted">Requesting account: {invite.claimant_label||invite.claimed_by}</small>}</td><td className={cell}>{invite.kind}</td><td className={cell}>{invite.status}<small className="block muted">Expires {new Date(invite.expires_at).toLocaleString()}</small></td><td className={cell}><div className="flex flex-wrap gap-2">{invite.status==='requested'&&invite.claimed_by&&<Action disabled={busy} onClick={()=>{if(!window.confirm('Have you confirmed this requesting account belongs to the intended cashier? Approval grants this account access to sell in your business.'))return;void run(async()=>{await tenantRequest('approve',business.id,{id:invite.id});await load();setNotice('Cashier access approved.');onChanged()})}}>Approve verified recipient</Action>}{['pending','requested'].includes(invite.status)&&<Action disabled={busy} onClick={()=>run(async()=>{await tenantRequest('revoke',business.id,{id:invite.id});await load();setNotice('Invitation revoked.')})}>Revoke</Action>}</div></td></tr>)}</DataTable>{!invitations.length&&<p className="muted">No invitations to display.</p>}<p className="text-sm muted">Before approving a phone invitation, confirm the requesting account with the recipient through a trusted channel.</p></Panel><Panel title="Owner CSV exports"><form className="space-y-4" onSubmit={e=>{e.preventDefault();void run(async()=>{if(!from||!to||from>to)throw Error('Choose a valid date range.');const data=await tenantRequest('csv',business.id,{kind:csvKind,from,to});if(typeof data.csv!=='string')throw Error('The export response was incomplete. Please try again.');const url=URL.createObjectURL(new Blob([data.csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=data.filename||`${csvKind}.csv`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);setNotice('CSV download prepared.')})}}><Grid><Select label="Export" value={csvKind} disabled={busy} options={[["sales","Sales"],["products","Products & stock"],["expenses","Expenses"],["ledger","Ledger"]]} onChange={(e:any)=>setCsvKind(e.target.value)}/><Input label="From date" type="date" required value={from} disabled={busy} onChange={(e:any)=>setFrom(e.target.value)}/><Input label="To date" type="date" required min={from} value={to} disabled={busy} onChange={(e:any)=>setTo(e.target.value)}/></Grid><p className="text-sm muted">Sales, expenses and ledger use the selected date range. Products and stock are a snapshot as of the end date, not movements during the range. Exports contain private business data; store downloaded files securely.</p><Action type="submit" disabled={busy}>Download CSV</Action></form></Panel></div>
+export function BusinessTools(props: { business: BusinessAccess; onChanged: () => void }) {
+  return <BusinessToolsView key={props.business.id + ':' + props.business.role} {...props} />
+}
+function BusinessToolsView({ business, onChanged }: { business: BusinessAccess; onChanged: () => void }) {
+  const [members, setMembers] = useState<Member[]>([]),
+    [invitations, setInvitations] = useState<Invitation[]>([]),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(''),
+    [notice, setNotice] = useState(''),
+    [contact, setContact] = useState(''),
+    [kind, setKind] = useState<'email' | 'phone'>('email'),
+    [link, setLink] = useState(''),
+    [csvKind, setCsvKind] = useState('sales'),
+    [from, setFrom] = useState(() => dateToday().slice(0, 7) + '-01'),
+    [to, setTo] = useState(dateToday)
+  const scope = useRef(business.id),
+    lock = useRef(false)
+  scope.current = business.id
+  async function load() {
+    const id = business.id
+    const data = await tenantRequest('team', id)
+    if (scope.current === id) {
+      setMembers(data.members || [])
+      setInvitations(data.invitations || [])
+    }
+  }
+  useEffect(() => {
+    let alive = true
+    setMembers([])
+    setInvitations([])
+    setLink('')
+    setError('')
+    if (business.role === 'owner') {
+      setBusy(true)
+      tenantRequest('team', business.id)
+        .then((data) => {
+          if (alive) {
+            setMembers(data.members || [])
+            setInvitations(data.invitations || [])
+          }
+        })
+        .catch((e) => {
+          if (alive) setError(message(e))
+        })
+        .finally(() => {
+          if (alive) setBusy(false)
+        })
+    }
+    return () => {
+      alive = false
+    }
+  }, [business.id, business.role])
+  async function run(fn: () => Promise<void>) {
+    if (lock.current) return
+    lock.current = true
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      await fn()
+    } catch (e) {
+      setError(message(e))
+    } finally {
+      lock.current = false
+      setBusy(false)
+    }
+  }
+  async function changeMember(user: string, role: string) {
+    if (
+      !window.confirm(
+        role === 'remove'
+          ? 'Remove this member’s access to this business?'
+          : `Change this member’s role to ${role}? Owners can access all financial records and manage staff.`,
+      )
+    )
+      return
+    await run(async () => {
+      await tenantRequest('member', business.id, { user, role })
+      await load()
+      setNotice('Membership updated.')
+      onChanged()
+    })
+  }
+  if (business.role !== 'owner') return null
+  return (
+    <div className="space-y-6">
+      <BusinessClosure business={business} />
+      {error && (
+        <p className="notice error" role="alert">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p className="notice" role="status">
+          {notice}
+        </p>
+      )}
+      <Panel title="Staff & business access">
+        <p className="muted">
+          Manage access to {business.name}. Owners have full financial access. Cashiers can sell, check stock
+          and view only their own sales today.
+        </p>
+        <Action disabled={busy} onClick={() => run(load)}>
+          Refresh members
+        </Action>
+        <DataTable head={['Member', 'Role', 'Access controls']}>
+          {members.map((member) => (
+            <tr key={member.user_id}>
+              <td className={cell}>{member.label || member.user_id}</td>
+              <td className={cell}>{member.role === 'owner' ? 'Owner' : 'Cashier'}</td>
+              <td className={cell}>
+                <div className="flex flex-wrap gap-2">
+                  <Action
+                    disabled={busy}
+                    onClick={() => changeMember(member.user_id, member.role === 'owner' ? 'staff' : 'owner')}
+                  >
+                    {member.role === 'owner' ? 'Make cashier' : 'Make owner'}
+                  </Action>
+                  <Action disabled={busy} onClick={() => changeMember(member.user_id, 'remove')}>
+                    Remove access
+                  </Action>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </DataTable>
+        {!members.length && <p className="muted">{busy ? 'Loading members…' : 'No members to display.'}</p>}
+        <p className="text-sm muted">
+          The primary business owner cannot be removed or demoted here. Role changes are checked by the
+          server.
+        </p>
+      </Panel>
+      <Panel title="Invite a cashier">
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void run(async () => {
+              const data = await tenantRequest('invite', business.id, { kind, contact: contact.trim() })
+              setLink(data.link || '')
+              setNotice(
+                data.emailSent
+                  ? 'Invitation email requested. You can also share the invitation link below.'
+                  : kind === 'phone'
+                    ? 'Invitation link created. Share it privately with the intended cashier.'
+                    : 'Invitation created. No email delivery was confirmed; share the link below.',
+              )
+              await load()
+            })
+          }}
+        >
+          <Grid>
+            <Select
+              label="Invitation method"
+              value={kind}
+              disabled={busy}
+              options={[
+                ['email', 'Email'],
+                ['phone', 'Phone · share a secure link'],
+              ]}
+              onChange={(e: any) => {
+                setKind(e.target.value)
+                setLink('')
+              }}
+            />
+            <Input
+              label={
+                kind === 'email' ? 'Cashier’s email address' : 'Cashier’s phone number (include country code)'
+              }
+              type={kind === 'email' ? 'email' : 'tel'}
+              required
+              value={contact}
+              disabled={busy}
+              onChange={(e: any) => {
+                setContact(e.target.value)
+                setLink('')
+              }}
+            />
+          </Grid>
+          <p className="text-sm muted">
+            {kind === 'phone'
+              ? 'No SMS is sent. Share the link yourself. The recipient must sign in and request access; you must approve their account before they can join.'
+              : 'The recipient must sign in with the matching verified email address. Invitations grant cashier access, not ownership.'}
+          </p>
+          <Action type="submit" disabled={busy || !contact.trim()}>
+            {busy ? 'Please wait…' : 'Create invitation'}
+          </Action>
+        </form>
+        {link && (
+          <div className="space-y-3">
+            <Input
+              label="Private invitation link"
+              value={link}
+              readOnly
+              onFocus={(e: any) => e.target.select()}
+            />
+            <Action
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  await navigator.clipboard.writeText(link)
+                  setNotice('Invitation link copied. Share it only with the intended recipient.')
+                })
+              }
+            >
+              Copy invitation link
+            </Action>
+          </div>
+        )}
+      </Panel>
+      <Panel title="Pending invitations">
+        <DataTable head={['Recipient', 'Method', 'Status / expiry', 'Actions']}>
+          {invitations.map((invite) => (
+            <tr key={invite.id}>
+              <td className={cell}>
+                {invite.contact}
+                {invite.claimed_by && (
+                  <small className="block muted">
+                    Requesting account: {invite.claimant_label || invite.claimed_by}
+                  </small>
+                )}
+              </td>
+              <td className={cell}>{invite.kind}</td>
+              <td className={cell}>
+                {invite.status}
+                <small className="block muted">Expires {new Date(invite.expires_at).toLocaleString()}</small>
+              </td>
+              <td className={cell}>
+                <div className="flex flex-wrap gap-2">
+                  {invite.status === 'requested' && invite.claimed_by && (
+                    <Action
+                      disabled={busy}
+                      onClick={() => {
+                        if (
+                          !window.confirm(
+                            'Have you confirmed this requesting account belongs to the intended cashier? Approval grants this account access to sell in your business.',
+                          )
+                        )
+                          return
+                        void run(async () => {
+                          await tenantRequest('approve', business.id, { id: invite.id })
+                          await load()
+                          setNotice('Cashier access approved.')
+                          onChanged()
+                        })
+                      }}
+                    >
+                      Approve verified recipient
+                    </Action>
+                  )}
+                  {['pending', 'requested'].includes(invite.status) && (
+                    <Action
+                      disabled={busy}
+                      onClick={() =>
+                        run(async () => {
+                          await tenantRequest('revoke', business.id, { id: invite.id })
+                          await load()
+                          setNotice('Invitation revoked.')
+                        })
+                      }
+                    >
+                      Revoke
+                    </Action>
+                  )}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </DataTable>
+        {!invitations.length && <p className="muted">No invitations to display.</p>}
+        <p className="text-sm muted">
+          Before approving a phone invitation, confirm the requesting account with the recipient through a
+          trusted channel.
+        </p>
+      </Panel>
+      <Panel title="Owner CSV exports">
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void run(async () => {
+              if (!from || !to || from > to) throw Error('Choose a valid date range.')
+              const data = await tenantRequest('csv', business.id, { kind: csvKind, from, to })
+              if (typeof data.csv !== 'string')
+                throw Error('The export response was incomplete. Please try again.')
+              const url = URL.createObjectURL(new Blob([data.csv], { type: 'text/csv;charset=utf-8' }))
+              const a = document.createElement('a')
+              a.href = url
+              a.download = data.filename || `${csvKind}.csv`
+              document.body.appendChild(a)
+              a.click()
+              a.remove()
+              setTimeout(() => URL.revokeObjectURL(url), 1000)
+              setNotice('CSV download prepared.')
+            })
+          }}
+        >
+          <Grid>
+            <Select
+              label="Export"
+              value={csvKind}
+              disabled={busy}
+              options={[
+                ['sales', 'Sales'],
+                ['products', 'Products & stock'],
+                ['expenses', 'Expenses'],
+                ['ledger', 'Ledger'],
+              ]}
+              onChange={(e: any) => setCsvKind(e.target.value)}
+            />
+            <Input
+              label="From date"
+              type="date"
+              required
+              value={from}
+              disabled={busy}
+              onChange={(e: any) => setFrom(e.target.value)}
+            />
+            <Input
+              label="To date"
+              type="date"
+              required
+              min={from}
+              value={to}
+              disabled={busy}
+              onChange={(e: any) => setTo(e.target.value)}
+            />
+          </Grid>
+          <p className="text-sm muted">
+            Sales, expenses and ledger use the selected date range. Products and stock are a snapshot as of
+            the end date, not movements during the range. Exports contain private business data; store
+            downloaded files securely.
+          </p>
+          <Action type="submit" disabled={busy}>
+            Download CSV
+          </Action>
+        </form>
+      </Panel>
+    </div>
+  )
 }
 
-export function Cashier(props:{business:BusinessAccess}){return <CashierView key={props.business.id+':'+props.business.role} {...props}/>}
-function CashierView({business}:{business:BusinessAccess}){
- const [catalog,setCatalog]=useState<Catalog|null>(null),[wh,setWh]=useState(''),[query,setQuery]=useState(''),[lines,setLines]=useState<{item:string;qty:number}[]>([]),[pay,setPay]=useState<'cash'|'mpesa'>('cash'),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState('');
- const requestId=useRef<string|null>(null),saving=useRef(false),epoch=useRef(0);
- useEffect(()=>{const version=++epoch.current;setCatalog(null);setLines([]);setWh('');setQuery('');setPay('cash');setError('');setNotice('');requestId.current=null;setLoading(true);tenantRequest('cashier',business.id).then(data=>{if(epoch.current===version){setCatalog(data);setWh(data.locations?.[0]?.id||'')}}).catch(e=>{if(epoch.current===version)setError(message(e))}).finally(()=>{if(epoch.current===version)setLoading(false)});return()=>{epoch.current++}},[business.id]);
- async function refresh(location=wh){const version=++epoch.current;setLoading(true);setError('');try{const data=await tenantRequest('cashier',business.id,location?{wh:location}:{});if(epoch.current===version){setCatalog(data);setWh(location||data.locations?.[0]?.id||'')}}catch(e){if(epoch.current===version){setCatalog(null);setError(message(e))}}finally{if(epoch.current===version)setLoading(false)}}
- function edit(next:{item:string;qty:number}[]){setLines(next);requestId.current=null;setNotice('')}
- function add(product:Product){const found=lines.find(l=>l.item===product.id);edit(found?lines.map(l=>l.item===product.id?{...l,qty:l.qty+1}:l):[...lines,{item:product.id,qty:1}])}
- const products=catalog?.products||[],total=lines.reduce((sum,l)=>sum+l.qty*(products.find(p=>p.id===l.item)?.price||0),0),disabled=busy||loading;
- async function submit(){if(saving.current||disabled)return;saving.current=true;setBusy(true);setError('');setNotice('');try{if(!wh)throw Error('Choose a stock location.');if(!lines.length||lines.some(l=>!Number.isFinite(l.qty)||l.qty<=0))throw Error('Enter a positive quantity for each product.');if(lines.some(l=>!products.some(p=>p.id===l.item)))throw Error('A cart product is no longer available. Refresh the catalog.');requestId.current ||= crypto.randomUUID();await tenantRequest('sale',business.id,{lines,wh,pay,requestId:requestId.current});setLines([]);requestId.current=null;setNotice('Sale saved.');await refresh()}catch(e){setError(message(e))}finally{saving.current=false;setBusy(false)}}
- return <div className="space-y-6"><div className="notice"><p>Cashier workspace · {business.name}. Selling prices are set by your business. Only your own sales today are shown.</p></div>{error&&<p className="notice error" role="alert">{error}</p>}{notice&&<p className="notice" role="status">{notice}</p>}<div className="grid gap-6 xl:grid-cols-2"><Panel title="Products & stock"><Grid><Input label="Search products" type="search" value={query} onChange={(e:any)=>setQuery(e.target.value)}/><Select label="Stock location" value={wh} disabled={disabled} options={(catalog?.locations||[]).map(l=>[l.id,l.name])} onChange={(e:any)=>{requestId.current=null;void refresh(e.target.value)}}/></Grid><Action disabled={disabled} onClick={()=>refresh()}>Refresh stock & my sales</Action>{loading&&<p role="status">Loading your cashier workspace…</p>}<div className="grid grid-cols-2 gap-3">{products.filter(p=>p.name.toLowerCase().includes(query.toLowerCase())).map(product=><button type="button" key={product.id} disabled={disabled||product.stock<=0} onClick={()=>add(product)} className="rounded-xl border border-[var(--line)] p-4 text-left hover:bg-[var(--soft)] disabled:opacity-50"><strong className="block">{product.name}</strong><span className="block">{money(product.price)}</span><small className="muted">{product.stock} {product.unit} in stock</small></button>)}</div>{!loading&&!products.length&&<p className="muted">No products available. Refresh or ask your owner to check stock.</p>}</Panel><Panel title="Current sale">{lines.map(line=>{const product=products.find(p=>p.id===line.item);return <div key={line.item} className="space-y-3 rounded-lg border p-3"><strong>{product?.name||'Product unavailable'}</strong><p>{product?money(product.price):'Refresh catalog'} per {product?.unit||'unit'}</p><div className="flex items-end gap-3"><Input label={`Quantity · ${product?.name||'product'}`} type="number" min="0.001" step="any" value={line.qty} disabled={disabled} onChange={(e:any)=>edit(lines.map(l=>l.item===line.item?{...l,qty:Number(e.target.value)}:l))}/><Action disabled={disabled} onClick={()=>edit(lines.filter(l=>l.item!==line.item))}>Remove</Action></div></div>})}{!lines.length&&<p className="muted">Choose a product to start a sale.</p>}<Select label="Payment recorded" value={pay} disabled={disabled} options={[["cash","Cash"],["mpesa","M-Pesa"]]} onChange={(e:any)=>{setPay(e.target.value);requestId.current=null}}/><div className="flex justify-between border-t pt-4 text-xl font-semibold"><span>Total</span><span>{money(total)}</span></div><p className="text-sm muted">The server checks prices and stock when saving. M-Pesa is a payment record, not a processed transfer.</p><Action disabled={disabled||!catalog||!lines.length||!wh} onClick={submit}>{busy?'Saving sale…':'Complete sale'}</Action>{error&&lines.length>0&&<p className="text-sm muted">Your cart has been kept. Retry without changing it to safely reuse the same sale request.</p>}</Panel></div><Panel title={`My sales today${catalog?.day?' · '+catalog.day:''}`}><DataTable head={['Reference','Date','Total']}>{(catalog?.sales||[]).map(sale=><tr key={sale.id}><td className={cell}>{sale.no}</td><td className={cell}>{sale.date}</td><td className={cell}>{money(sale.total)}</td></tr>)}</DataTable>{!loading&&!catalog?.sales.length&&<p className="muted">No sales to display for your account today.</p>}</Panel></div>
+export function Cashier(props: { business: BusinessAccess }) {
+  return <CashierView key={props.business.id + ':' + props.business.role} {...props} />
+}
+function CashierView({ business }: { business: BusinessAccess }) {
+  const [catalog, setCatalog] = useState<Catalog | null>(null),
+    [wh, setWh] = useState(''),
+    [query, setQuery] = useState(''),
+    [lines, setLines] = useState<{ item: string; qty: number }[]>([]),
+    [pay, setPay] = useState<'cash' | 'mpesa'>('cash'),
+    [busy, setBusy] = useState(false),
+    [loading, setLoading] = useState(true),
+    [error, setError] = useState(''),
+    [notice, setNotice] = useState('')
+  const requestId = useRef<string | null>(null),
+    saving = useRef(false),
+    epoch = useRef(0)
+  useEffect(() => {
+    const version = ++epoch.current
+    setCatalog(null)
+    setLines([])
+    setWh('')
+    setQuery('')
+    setPay('cash')
+    setError('')
+    setNotice('')
+    requestId.current = null
+    setLoading(true)
+    tenantRequest('cashier', business.id)
+      .then((data) => {
+        if (epoch.current === version) {
+          setCatalog(data)
+          setWh(data.locations?.[0]?.id || '')
+        }
+      })
+      .catch((e) => {
+        if (epoch.current === version) setError(message(e))
+      })
+      .finally(() => {
+        if (epoch.current === version) setLoading(false)
+      })
+    return () => {
+      epoch.current++
+    }
+  }, [business.id])
+  async function refresh(location = wh) {
+    const version = ++epoch.current
+    setLoading(true)
+    setError('')
+    try {
+      const data = await tenantRequest('cashier', business.id, location ? { wh: location } : {})
+      if (epoch.current === version) {
+        setCatalog(data)
+        setWh(location || data.locations?.[0]?.id || '')
+      }
+    } catch (e) {
+      if (epoch.current === version) {
+        setCatalog(null)
+        setError(message(e))
+      }
+    } finally {
+      if (epoch.current === version) setLoading(false)
+    }
+  }
+  function edit(next: { item: string; qty: number }[]) {
+    setLines(next)
+    requestId.current = null
+    setNotice('')
+  }
+  function add(product: Product) {
+    const found = lines.find((l) => l.item === product.id)
+    edit(
+      found
+        ? lines.map((l) => (l.item === product.id ? { ...l, qty: l.qty + 1 } : l))
+        : [...lines, { item: product.id, qty: 1 }],
+    )
+  }
+  const products = catalog?.products || [],
+    total = lines.reduce((sum, l) => sum + l.qty * (products.find((p) => p.id === l.item)?.price || 0), 0),
+    disabled = busy || loading
+  async function submit() {
+    if (saving.current || disabled) return
+    saving.current = true
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      if (!wh) throw Error('Choose a stock location.')
+      if (!lines.length || lines.some((l) => !Number.isFinite(l.qty) || l.qty <= 0))
+        throw Error('Enter a positive quantity for each product.')
+      if (lines.some((l) => !products.some((p) => p.id === l.item)))
+        throw Error('A cart product is no longer available. Refresh the catalog.')
+      requestId.current ||= crypto.randomUUID()
+      await tenantRequest('sale', business.id, { lines, wh, pay, requestId: requestId.current })
+      setLines([])
+      requestId.current = null
+      setNotice('Sale saved.')
+      await refresh()
+    } catch (e) {
+      setError(message(e))
+    } finally {
+      saving.current = false
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="space-y-6">
+      <div className="notice">
+        <p>
+          Cashier workspace · {business.name}. Selling prices are set by your business. Only your own sales
+          today are shown.
+        </p>
+      </div>
+      {error && (
+        <p className="notice error" role="alert">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p className="notice" role="status">
+          {notice}
+        </p>
+      )}
+      <div className="grid gap-6 xl:grid-cols-2">
+        <Panel title="Products & stock">
+          <Grid>
+            <Input
+              label="Search products"
+              type="search"
+              value={query}
+              onChange={(e: any) => setQuery(e.target.value)}
+            />
+            <Select
+              label="Stock location"
+              value={wh}
+              disabled={disabled}
+              options={(catalog?.locations || []).map((l) => [l.id, l.name])}
+              onChange={(e: any) => {
+                requestId.current = null
+                void refresh(e.target.value)
+              }}
+            />
+          </Grid>
+          <Action disabled={disabled} onClick={() => refresh()}>
+            Refresh stock & my sales
+          </Action>
+          {loading && <p role="status">Loading your cashier workspace…</p>}
+          <div className="grid grid-cols-2 gap-3">
+            {products
+              .filter((p) => p.name.toLowerCase().includes(query.toLowerCase()))
+              .map((product) => (
+                <button
+                  type="button"
+                  key={product.id}
+                  disabled={disabled || product.stock <= 0}
+                  onClick={() => add(product)}
+                  className="rounded-xl border border-[var(--line)] p-4 text-left hover:bg-[var(--soft)] disabled:opacity-50"
+                >
+                  <strong className="block">{product.name}</strong>
+                  <span className="block">{money(product.price)}</span>
+                  <small className="muted">
+                    {product.stock} {product.unit} in stock
+                  </small>
+                </button>
+              ))}
+          </div>
+          {!loading && !products.length && (
+            <p className="muted">No products available. Refresh or ask your owner to check stock.</p>
+          )}
+        </Panel>
+        <Panel title="Current sale">
+          {lines.map((line) => {
+            const product = products.find((p) => p.id === line.item)
+            return (
+              <div key={line.item} className="space-y-3 rounded-lg border p-3">
+                <strong>{product?.name || 'Product unavailable'}</strong>
+                <p>
+                  {product ? money(product.price) : 'Refresh catalog'} per {product?.unit || 'unit'}
+                </p>
+                <div className="flex items-end gap-3">
+                  <Input
+                    label={`Quantity · ${product?.name || 'product'}`}
+                    type="number"
+                    min="0.001"
+                    step="any"
+                    value={line.qty}
+                    disabled={disabled}
+                    onChange={(e: any) =>
+                      edit(
+                        lines.map((l) => (l.item === line.item ? { ...l, qty: Number(e.target.value) } : l)),
+                      )
+                    }
+                  />
+                  <Action disabled={disabled} onClick={() => edit(lines.filter((l) => l.item !== line.item))}>
+                    Remove
+                  </Action>
+                </div>
+              </div>
+            )
+          })}
+          {!lines.length && <p className="muted">Choose a product to start a sale.</p>}
+          <Select
+            label="Payment recorded"
+            value={pay}
+            disabled={disabled}
+            options={[
+              ['cash', 'Cash'],
+              ['mpesa', 'M-Pesa'],
+            ]}
+            onChange={(e: any) => {
+              setPay(e.target.value)
+              requestId.current = null
+            }}
+          />
+          <div className="flex justify-between border-t pt-4 text-xl font-semibold">
+            <span>Total</span>
+            <span>{money(total)}</span>
+          </div>
+          <p className="text-sm muted">
+            The server checks prices and stock when saving. M-Pesa is a payment record, not a processed
+            transfer.
+          </p>
+          <Action disabled={disabled || !catalog || !lines.length || !wh} onClick={submit}>
+            {busy ? 'Saving sale…' : 'Complete sale'}
+          </Action>
+          {error && lines.length > 0 && (
+            <p className="text-sm muted">
+              Your cart has been kept. Retry without changing it to safely reuse the same sale request.
+            </p>
+          )}
+        </Panel>
+      </div>
+      <Panel title={`My sales today${catalog?.day ? ' · ' + catalog.day : ''}`}>
+        <DataTable head={['Reference', 'Date', 'Total']}>
+          {(catalog?.sales || []).map((sale) => (
+            <tr key={sale.id}>
+              <td className={cell}>{sale.no}</td>
+              <td className={cell}>{sale.date}</td>
+              <td className={cell}>{money(sale.total)}</td>
+            </tr>
+          ))}
+        </DataTable>
+        {!loading && !catalog?.sales.length && (
+          <p className="muted">No sales to display for your account today.</p>
+        )}
+      </Panel>
+    </div>
+  )
 }
 
-export function InviteAccept({token,onAccepted}:{token:string;onAccepted:()=>void}){
- const [busy,setBusy]=useState(false),[error,setError]=useState(''),[status,setStatus]=useState('');const working=useRef(false);
- useEffect(()=>{setError('');setStatus('')},[token]);
- return <Panel title="Join a business"><p>Accept an invitation using your signed-in account. Email invitations require the intended verified email. For a phone invitation, the owner must confirm your identity and approve your access.</p>{error&&<p className="notice error" role="alert">{error}</p>}{status&&<p className="notice" role="status">{status}</p>}<Action disabled={busy||!token} onClick={async()=>{if(working.current)return;working.current=true;setBusy(true);setError('');try{const data=await tenantRequest('accept',undefined,{token});if(data.status==='requested'||data.requested||data.pendingApproval){setStatus('Access requested. Ask the business owner to verify your account and approve this invitation. You do not have business access yet.')}else if(data.status==='accepted'||data.accepted){setStatus('Invitation accepted. Your business access is ready.');onAccepted()}else{setStatus('Invitation processed. Refresh your businesses to check access.')}}catch(e){setError(message(e))}finally{working.current=false;setBusy(false)}}}>{busy?'Checking invitation…':'Accept invitation / request access'}</Action>{!token&&<p role="alert">This invitation link is incomplete. Ask the business owner for a new link.</p>}</Panel>
+export function InviteAccept({ token, onAccepted }: { token: string; onAccepted: () => void }) {
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState(''),
+    [status, setStatus] = useState('')
+  const working = useRef(false)
+  useEffect(() => {
+    setError('')
+    setStatus('')
+  }, [token])
+  return (
+    <Panel title="Join a business">
+      <p>
+        Accept an invitation using your signed-in account. Email invitations require the intended verified
+        email. For a phone invitation, the owner must confirm your identity and approve your access.
+      </p>
+      {error && (
+        <p className="notice error" role="alert">
+          {error}
+        </p>
+      )}
+      {status && (
+        <p className="notice" role="status">
+          {status}
+        </p>
+      )}
+      <Action
+        disabled={busy || !token}
+        onClick={async () => {
+          if (working.current) return
+          working.current = true
+          setBusy(true)
+          setError('')
+          try {
+            const data = await tenantRequest('accept', undefined, { token })
+            if (data.status === 'requested' || data.requested || data.pendingApproval) {
+              setStatus(
+                'Access requested. Ask the business owner to verify your account and approve this invitation. You do not have business access yet.',
+              )
+            } else if (data.status === 'accepted' || data.accepted) {
+              setStatus('Invitation accepted. Your business access is ready.')
+              onAccepted()
+            } else {
+              setStatus('Invitation processed. Refresh your businesses to check access.')
+            }
+          } catch (e) {
+            setError(message(e))
+          } finally {
+            working.current = false
+            setBusy(false)
+          }
+        }}
+      >
+        {busy ? 'Checking invitation…' : 'Accept invitation / request access'}
+      </Action>
+      {!token && (
+        <p role="alert">This invitation link is incomplete. Ask the business owner for a new link.</p>
+      )}
+    </Panel>
+  )
 }

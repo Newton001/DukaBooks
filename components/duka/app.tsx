@@ -1,42 +1,994 @@
-'use client';
-import {useEffect,useRef,useState} from 'react';
-import {User,Session,AuthChangeEvent} from '@supabase/supabase-js';
-import {getSupabaseBrowserClient} from '@/lib/supabase/client';
-import {Book,ModuleProps} from '@/lib/duka/types';
-import {loadBook,saveBook,SavedBook} from '@/lib/duka/store';
-import {replay,fmt,plNums,monthStart,todayStr,balOf,cashSum,addDaysStr,txDesc} from '@/lib/duka/engine';
-import {Stock,Money,Contacts,Employees,Payroll,Manufacturing,Notes,Panel,Action,Input} from './operations';
-import {Settings} from './settings';
-import {Accounting} from './accounting';
-import {POS,Sales} from './sales';
-import {exportBackup} from '@/lib/duka/exports';
-import {BusinessAccess,tenantRequest} from '@/lib/duka/tenant-client';
-import {BusinessTools,Cashier,InviteAccept} from './business';
-import {Billing} from './billing';
-import type {Entitlements} from '@/lib/duka/entitlements';
-const modules=[['home','Overview','◫'],['pos','Point of sale','＋'],['sales','Sales & invoices','↗'],['stock','Stockroom','▦'],['money','Money movements','⇄'],['accounting','Accounting & reports','≡'],['contacts','Customers & suppliers','♧'],['employees','Employees','♙'],['payroll','Payroll','▤'],['manufacturing','Manufacturing','⚒'],['notes','Notes & reminders','☷'],['settings','Business settings','⚙'],['billing','Billing','◇'],['account','Your account','○']];
-export default function DukaApp(){const [user,U]=useState<User|null>(null),[ready,Ready]=useState(false),[saved,Saved]=useState<SavedBook|null>(null),[error,E]=useState(''),[status,Status]=useState(''),[busy,B]=useState(false),[mod,M]=useState('home'),[menu,Menu]=useState(false),[dark,Dark]=useState(false),[recovery,Recovery]=useState(false),[loggingOut,LoggingOut]=useState(false),[businesses,Businesses]=useState<BusinessAccess[]>([]),[businessId,BusinessId]=useState(''),[invite,Invite]=useState('');const [entitlements,SetEntitlements]=useState<Entitlements|null>(null),[planUsage,SetPlanUsage]=useState<{monthly_sales:number;users:number}|null>(null),[planError,SetPlanError]=useState('');const business=businesses.find(b=>b.id===businessId);const current=useRef<SavedBook|null>(null),owner=useRef<string|null>(null),saving=useRef(false);const c=getSupabaseBrowserClient();
- useEffect(()=>{let alive=true;if(new URLSearchParams(location.search).get('auth')==='recovery')Recovery(true);c.auth.getUser().then(({data}:{data:{user:User|null}})=>{if(alive){U(data.user);Ready(true)}});const {data}=c.auth.onAuthStateChange((event:AuthChangeEvent,session:Session|null)=>{if(!alive)return;U(session?.user||null);if(event==='PASSWORD_RECOVERY')Recovery(true);Ready(true)});Dark(localStorage.getItem('duka-theme')==='dark');return()=>{alive=false;data.subscription.unsubscribe()}},[c]);
- useEffect(()=>{document.documentElement.classList.toggle('dark',dark);localStorage.setItem('duka-theme',dark?'dark':'light')},[dark]);
- async function listBusinesses(){try{const r=await tenantRequest('businesses');Businesses(r.businesses);BusinessId(id=>r.businesses.some((b:BusinessAccess)=>b.id===id)?id:r.businesses[0]?.id||'')}catch(e){current.current=null;Saved(null);Businesses([]);E(e instanceof Error?e.message:'Could not load businesses.')}}
- useEffect(()=>{current.current=null;Saved(null);Businesses([]);BusinessId('');const token=new URLSearchParams(location.hash.slice(1)).get('invite');if(token)Invite(token);if(user)void listBusinesses()},[user?.id]);
- useEffect(()=>{if(!user)return;const check=()=>void listBusinesses();window.addEventListener('focus',check);const timer=setInterval(check,30000);return()=>{window.removeEventListener('focus',check);clearInterval(timer)}},[user?.id]);
- useEffect(()=>{let alive=true;SetEntitlements(null);SetPlanUsage(null);SetPlanError('');if(!user||business?.role!=='owner')return;const check=async()=>{try{const r=await tenantRequest('entitlements',business.id);if(alive){SetEntitlements(r.entitlements);SetPlanUsage(r.usage);SetPlanError('')}}catch{if(alive){SetEntitlements(null);SetPlanUsage(null);SetPlanError('Plan details unavailable. Refresh to retry; your records are safe.')}}};void check();window.addEventListener('focus',check);const timer=setInterval(check,30000);return()=>{alive=false;window.removeEventListener('focus',check);clearInterval(timer)}},[user?.id,business?.id,business?.role]);
- async function refresh(){if(!user||!business||business.role!=='owner')return;E('');B(true);const scope=user.id+':'+business.id;try{const next=await loadBook(business.id);if(owner.current===scope){current.current=next;Saved(next)}}catch(e){current.current=null;Saved(null);E(e instanceof Error?e.message:'Could not load books.')}finally{B(false)}}
- useEffect(()=>{owner.current=user&&business?user.id+':'+business.id:null;current.current=null;Saved(null);M('home');if(user&&business?.role==='owner')void refresh()},[user?.id,business?.id,business?.role]);
- async function replace(book:Book){if(saving.current)throw Error('A save is already in progress. Please wait.');if(!user||!current.current)throw Error('Sign in and load your books first.');const id=business?.id;if(!id||business?.role!=='owner')throw Error('Owner access required.');saving.current=true;B(true);E('');const scope=user.id+':'+id;try{const next=await saveBook(id,book,current.current.revision);if(owner.current!==scope)throw Error('Account changed while saving.');current.current=next;Saved(next);Status('Saved to your private books')}catch(e){E(e instanceof Error?e.message:'Could not save.');throw e}finally{saving.current=false;B(false)}}
- async function mutate(change:(b:Book)=>void,message?:string){if(!current.current)throw Error('Books are still loading.');const draft=structuredClone(current.current.book);change(draft);await replace(draft);Status(message||'Saved')}
- async function logout(){if(saving.current||busy||loggingOut)return;LoggingOut(true);E('');try{const {error}=await c.auth.signOut();if(error)throw error;owner.current=null;current.current=null;Saved(null);U(null);Recovery(false);Menu(false);M('home');Status('');sessionStorage.removeItem('duka-recovery')}catch(e){E(e instanceof Error?e.message:'Could not log out. Please try again.')}finally{LoggingOut(false)}}
- function go(m:string){M(m);Menu(false);Status('')}
- const p:ModuleProps|null=saved&&business?.role==='owner'?{book:saved.book,R:replay(saved.book),mutate,replace,go,busy,notify:Status}:null;
- if(!ready)return <div className="auth-page"><div className="card p-8">Opening Duka Books…</div></div>;
- if(!user)return <Auth key="auth"/>;
- if(recovery)return <div className="auth-page"><PasswordRecovery done={()=>{sessionStorage.removeItem('duka-recovery');history.replaceState(null,'','/');Recovery(false)}}/></div>;
- const switcher=<div className="flex flex-wrap items-center gap-3"><label>Business <select aria-label="Choose business" disabled={busy} value={businessId} onChange={e=>{current.current=null;Saved(null);BusinessId(e.target.value)}}>{businesses.map(b=><option key={b.id} value={b.id}>{b.name} · {b.role}</option>)}</select></label><Action disabled={busy} onClick={async()=>{const name=prompt('New business name');if(!name)return;try{const r=await tenantRequest('create',undefined,{name});await listBusinesses();BusinessId(r.id)}catch(e){E(e instanceof Error?e.message:'Could not create business.')}}}>New business</Action></div>;
- if(invite)return <div className="auth-page"><div className="card p-8"><InviteAccept token={invite} onAccepted={()=>{Invite('');history.replaceState(null,'','/');void listBusinesses()}}/><Action onClick={()=>{Invite('');history.replaceState(null,'','/')}}>Back to businesses</Action></div></div>;
- if(!business||business.role==='staff')return <div className="p-4 md:p-8 space-y-6"><header className="flex flex-wrap justify-between gap-4"><h1>Duka Books</h1>{switcher}<Action onClick={logout}>Log out</Action></header>{error&&<p role="alert" className="notice error">{error}</p>}{business?<Cashier key={user.id+business.id} business={business}/>:<Panel title="Your businesses"><p>Select or create a business to continue.</p><Action onClick={listBusinesses}>Refresh businesses</Action></Panel>}</div>;
- return <div className="app-shell"><aside className={'sidebar '+(menu?'open':'')}><a className="brand" href="/">duka<span>books</span><small>CLARITY FOR YOUR BUSINESS</small></a><p className="nav-caption">WORKSPACE</p><nav>{modules.filter(([id])=>['account','settings','billing'].includes(id)||p?.book.settings.modules?.[id]!==false).map(([id,title,icon],i)=><div key={id}>{[4,7,11].includes(i)&&<p className="nav-caption">{i===4?'FINANCE':i===7?'OPERATIONS':'PREFERENCES'}</p>}<button onClick={()=>go(id)} className={mod===id?'active':''}><span aria-hidden>{icon}</span>{title}</button></div>)}</nav><div className="sidebar-foot"><span className="live-dot"/> Private Supabase workspace<small>{user.email}</small></div></aside>{menu&&<button className="scrim" aria-label="Close menu" onClick={()=>Menu(false)}/>}<div className="workspace"><header className="topbar"><div className="flex items-center gap-3"><button className="mobile-menu" onClick={()=>Menu(!menu)} aria-label="Open navigation">☰</button>{switcher}<span className="workspace-label">WORKSPACE</span></div><div className="flex items-center gap-4"><span className="save-state">{busy?'Syncing…':'● Private & connected'}</span><button aria-label="Toggle light or dark theme" onClick={()=>Dark(!dark)}>{dark?'☀':'◐'}</button><button type="button" disabled={busy||loggingOut} onClick={logout}>{loggingOut?'Logging out…':'Log out'}</button><button className="avatar" onClick={()=>go('account')} aria-label="Your account">{user.email?.[0].toUpperCase()}</button></div></header><main className="main-content"><div className="page-heading"><div><p className="eyebrow">YOUR BUSINESS, IN FOCUS</p><h1>{modules.find(m=>m[0]===mod)?.[1]}</h1></div><p className="muted">{new Date().toLocaleDateString('en-KE',{weekday:'long',day:'numeric',month:'long'})}</p></div>{error&&<div role="alert" className="notice error"><p>{error}</p><Action disabled={busy} onClick={refresh}>Refresh books</Action>{p&&<Action onClick={()=>exportBackup(p.book)}>Download current backup</Action>}</div>}{status&&<div className="notice" role="status">{status}<button onClick={()=>Status('')} aria-label="Dismiss message">×</button></div>}<div className="notice" role="status"><div><strong>{entitlements?entitlements.name+' plan':'Your subscription'}</strong><p>{planError||(!entitlements?'Checking plan access…':entitlements.status==='trialing'?`Trial: ${Math.max(0,Math.ceil((new Date(entitlements.current_period_end||'').getTime()-Date.now())/86400000))} days left. Then Free limits apply unless paid.`:entitlements.status==='expired'?'Your paid period ended. Free limits apply; existing data is preserved.':'Your plan limits are checked securely on every new record.')}</p>{entitlements&&p&&((entitlements.max_products!==null&&p.book.items.length>entitlements.max_products)||(entitlements.max_users!==null&&(planUsage?.users||0)>entitlements.max_users)||(entitlements.max_monthly_sales!==null&&(planUsage?.monthly_sales||0)>=entitlements.max_monthly_sales)||(!entitlements.features.multiple_branches&&p.book.whs.length>1))&&<p>Plan quota reached or exceeded. Upgrade before creating more records, or reduce usage where possible. Viewing, corrections and recovery downloads remain available.</p>}{entitlements&&<p className="muted">Products: {p?.book.items.length??'—'} / {entitlements.max_products??'unlimited'} · Sales this month: {planUsage?.monthly_sales??'—'} / {entitlements.max_monthly_sales??'unlimited'} · Users: {planUsage?.users??'—'} / {entitlements.max_users??'unlimited'}</p>}</div><Action onClick={()=>go('billing')}>Manage billing</Action>{p&&<Action onClick={()=>exportBackup(p.book)}>Download recovery backup</Action>}</div>{mod==='settings'&&!p?<BusinessTools business={business} onChanged={listBusinesses}/>:mod==='billing'?<Billing business={business}/>:!p?<Panel title={error?'Books unavailable':'Loading your private books'}><p>{error?'Use Refresh books to try again.':'Please wait while we securely open your workspace.'}</p><Action disabled={busy||loggingOut} onClick={logout}>{loggingOut?'Logging out…':'Log out'}</Action></Panel>:<>{mod==='home'&&<Home {...p} lowStock={!!entitlements?.features.low_stock_alerts}/ >}{mod==='pos'&&<POS {...p}/ >}{mod==='sales'&&<Sales {...p}/ >}{mod==='stock'&&<Stock {...p}/ >}{mod==='money'&&<Money {...p}/ >}{mod==='accounting'&&<>{!entitlements?.features.reports&&<div className="notice"><p>Your existing accounts remain viewable. Upgrade to Duka for report exports and advanced reporting features.</p><Action onClick={()=>go('billing')}>View plans</Action></div>}<Accounting {...p} authorizeExport={async(all=false)=>{const r=await tenantRequest('authorize-export',business.id,{all});if(!r.ok)throw Error('Upgrade your plan for this export.')}}/ ></>}{mod==='contacts'&&<Contacts {...p}/ >}{mod==='employees'&&<Employees {...p}/ >}{mod==='payroll'&&<Payroll {...p}/ >}{mod==='manufacturing'&&<Manufacturing {...p}/ >}{mod==='notes'&&<Notes {...p}/ >}{mod==='settings'&&<><BusinessTools business={business} onChanged={listBusinesses}/><Settings key={p.book.shop} {...p}/ ></>}{mod==='account'&&<Account user={user} {...p}/ >}</>}</main><footer className="app-footer">Duka Books <span>Built for the everyday business.</span></footer></div><nav className="bottom-nav">{[['home','Overview'],['pos','Sell'],['stock','Stock'],['more','More']].map(([id,t])=><button key={id} className={mod===id?'active':''} onClick={()=>id==='more'?Menu(!menu):go(id)}>{t}</button>)}</nav></div>}
-function Auth(){const c=getSupabaseBrowserClient();const [mode,M]=useState('login'),[email,E]=useState(''),[password,P]=useState(''),[busy,B]=useState(false),[msg,Msg]=useState(''),[error,Err]=useState('');async function submit(e:React.FormEvent){e.preventDefault();B(true);Err('');Msg('');try{const redirect=location.origin+'/auth/callback';if(mode==='signup'){const r=await c.auth.signUp({email,password,options:{emailRedirectTo:redirect}});if(r.error)throw r.error;Msg(r.data.session?'Account created. Opening your blank books…':'Check your email to confirm your account, then sign in. Your books start blank.')}else if(mode==='reset'){const r=await c.auth.resetPasswordForEmail(email,{redirectTo:redirect});if(r.error)throw r.error;Msg('If an account exists, a password recovery email has been requested.')}else{const r=await c.auth.signInWithPassword({email,password});if(r.error)throw r.error}}catch(e){Err(e instanceof Error?e.message:'Could not continue. Please try again.')}finally{B(false)}}return <div className="auth-page"><section className="auth-story"><a className="brand" href="/">duka<span>books</span></a><p className="eyebrow">LESS GUESSWORK. MORE CLARITY.</p><h1>Your business.<br/>All accounted for.</h1><p>From the first sale to the month-end numbers. Keep your stock, money and daily operations together in one private workspace.</p><div className="story-ledger"><span>SELL WITH CONFIDENCE</span><strong>Every sale has a story.</strong><div><span>Sales & invoices</span><b>↗</b></div><div><span>Stock & purchasing</span><b>▦</b></div><div><span>Accounts & reports</span><b>≡</b></div></div><small>KSh bookkeeping · Private books · Clear decisions</small></section><section className="auth-form-wrap"><form className="auth-form" onSubmit={submit}><p className="eyebrow">WELCOME TO DUKA BOOKS</p><h2>{mode==='signup'?'A fresh start for your books':mode==='reset'?'Let’s get you back in':'Welcome back.'}</h2><p className="muted">{mode==='signup'?'Create your account. Your business records stay private.':mode==='reset'?'Enter your account email for a recovery link.':'Sign in to pick up where you left off.'}</p>{error&&<p className="notice error" role="alert">{error}</p>}{msg&&<p className="notice" role="status">{msg}</p>}<Input label="Email address" type="email" autoComplete="email" required value={email} onChange={(e:any)=>E(e.target.value)}/>{mode!=='reset'&&<Input label="Password" type="password" autoComplete={mode==='signup'?'new-password':'current-password'} required minLength={mode==='signup'?8:undefined} value={password} onChange={(e:any)=>P(e.target.value)}/ >}<button className="primary" disabled={busy}>{busy?'Please wait…':mode==='signup'?'Create account →':mode==='reset'?'Send recovery link':'Sign in →'}</button><div className="auth-options"><button type="button" onClick={()=>{M(mode==='signup'?'login':'signup');Err('');Msg('')}}>{mode==='signup'?'Already have an account? Sign in':'New here? Create account'}</button><button type="button" onClick={()=>{M(mode==='reset'?'login':'reset');Err('');Msg('')}}>{mode==='reset'?'Back to sign in':'Forgot password?'}</button></div><p className="auth-fine">Your own books, not a shared sample. Email confirmation is required before your first sign in.</p></form></section></div>}
-function PasswordRecovery({done}:{done:()=>void}){const [password,P]=useState(''),[error,E]=useState(''),[busy,B]=useState(false);return <form className="card p-8 space-y-5" onSubmit={async e=>{e.preventDefault();B(true);const r=await getSupabaseBrowserClient().auth.updateUser({password});B(false);if(r.error)E(r.error.message);else done()}}><h1>Choose a new password</h1><Input label="New password" type="password" minLength={8} required value={password} onChange={(e:any)=>P(e.target.value)}/>{error&&<p role="alert">{error}</p>}<button disabled={busy} className="primary">Update password</button></form>}
-function Account(p:ModuleProps&{user:User}){const [password,P]=useState(''),[confirmation,C]=useState(''),[error,E]=useState(''),[busy,B]=useState(false);const c=getSupabaseBrowserClient();return <div className="space-y-6"><Panel title="Your private account"><p>{p.user.email}</p><p className="muted">Access to this business is controlled by its owner and staff memberships. Manage staff in Business settings.</p><Action onClick={async()=>{const r=await c.auth.signOut();if(r.error)E(r.error.message)}}>Sign out</Action></Panel><Panel title="Permanently delete account"><p>Account deletion is blocked while you own a business, to protect shared financial records. Your memberships are removed when deletion is allowed.</p><Action onClick={()=>exportBackup(p.book)}>Download backup first</Action><Input label="Confirm your current password" type="password" autoComplete="current-password" value={password} onChange={(e:any)=>P(e.target.value)}/><Input label="Type DELETE to confirm" value={confirmation} onChange={(e:any)=>C(e.target.value)}/>{error&&<p role="alert" className="notice error">{error}</p>}<Action disabled={busy||p.busy||confirmation!=='DELETE'||!password} onClick={async()=>{if(!confirm('Permanently delete your account and all of your books?'))return;B(true);E('');try{const r=await c.functions.invoke('delete-account',{body:{confirmation,password}});if(r.error||!r.data?.deleted)throw Error(r.data?.error||'Account deletion could not be completed. Your session has been kept.');await c.auth.signOut({scope:'local'});location.assign('/')}catch(e){E(e instanceof Error?e.message:'Could not delete account.')}finally{B(false)}}}>Permanently delete my account</Action><Action onClick={()=>{P('');C('');E('')}}>Cancel</Action></Panel></div>}
-function Home(p:ModuleProps&{lowStock:boolean}){const {book:b,R}=p;const nums=plNums(b,R,monthStart(),todayStr()),cash=cashSum(b,a=>balOf(R,a)),stock=b.items.reduce((s,i)=>s+(R.qty[i.id]||0)*(R.avg[i.id]||0),0);const days=Array.from({length:30},(_,i)=>addDaysStr(todayStr(),i-29));const values=days.map(d=>b.tx.filter(t=>!t.void&&t.type==='sale'&&t.date===d).reduce((s,t)=>s+(R.der[t.id]?.total||0),0));const max=Math.max(...values,1);const tops=b.items.map(i=>({...i,total:b.tx.filter(t=>!t.void&&t.type==='sale').reduce((s,t)=>s+(t.lines||[]).filter((l:any)=>l.item===i.id).reduce((s:number,l:any)=>s+l.qty*l.price,0),0)})).sort((a,b)=>b.total-a.total).slice(0,5);return <div className="space-y-6"><section className="overview-intro"><div><p className="eyebrow">{b.sample?'SAMPLE BOOKS · EXPLICITLY LOADED':'A CLEARER PICTURE'}</p><h2>Good business starts with<br/>knowing your numbers.</h2><p>Your sales, stock and money. One connected view.</p></div><button className="primary" onClick={()=>p.go('pos')}>＋ Make a sale</button></section><div className="metric-grid">{[['Sales this month',nums.sales,'Revenue recorded'],['Net profit',nums.net,'After recorded expenses'],['Available funds',cash,'Cash, M-Pesa & bank'],['Stock value',stock,'Weighted-average cost']].map(([t,v,s])=><section className="metric card" key={t}><p>{t}</p><strong>{fmt(Number(v))}</strong><small>{s}</small></section>)}</div>{!b.items.length&&<Panel title="Make this workspace yours"><p>Start with your products and opening balances. Your account begins with blank books; sample data is never added automatically.</p><div className="flex gap-3 flex-wrap"><Action onClick={()=>p.go('stock')}>Add your first product</Action><Action onClick={()=>p.go('settings')}>Business setup / import backup</Action></div></Panel>}<div className="dashboard-columns"><Panel title="Sales · last 30 days"><div className="sales-chart" aria-label="Daily sales chart">{values.map((v,i)=><div key={days[i]} title={`${days[i]}: ${fmt(v)}`} style={{height:Math.max(2,v/max*100)+'%'}}/>)}</div><div className="flex justify-between muted text-xs"><span>{days[0]}</span><span>{todayStr()}</span></div></Panel><Panel title="Business health"><div className="health-row"><span>Gross margin</span><strong>{nums.sales?(100*nums.gp/nums.sales).toFixed(1):'0'}%</strong></div><div className="health-row"><span>Customers owe you</span><strong>{fmt(Object.values(R.deb).reduce((s:number,n:any)=>s+n,0))}</strong></div><div className="health-row"><span>You owe suppliers</span><strong>{fmt(Object.values(R.cred).reduce((s:number,n:any)=>s+n,0))}</strong></div><Action onClick={()=>p.go('accounting')}>Explore all 25 reports →</Action></Panel></div><div className="dashboard-columns"><Panel title="Top selling products">{tops.filter(i=>i.total>0).map((i,j)=><div className="health-row" key={i.id}><span><small className="mr-4 opacity-50">0{j+1}</small>{i.name}</span><strong>{fmt(i.total)}</strong></div>)}{!tops.some(i=>i.total>0)&&<p className="muted">Your bestsellers will appear after your first sales.</p>}</Panel><Panel title="Needs your attention">{p.lowStock&&b.items.filter(i=>(R.qty[i.id]||0)<=i.reorder).map(i=><div className="health-row" key={i.id}><span>{i.name}</span><span className="warning">{R.qty[i.id]||0} {i.unit} left</span></div>)}{p.lowStock&&!b.items.some(i=>(R.qty[i.id]||0)<=i.reorder)&&<p className="muted">No low-stock alerts right now.</p>}{!p.lowStock&&<p className="muted">Low-stock alerts are included with Duka. Stock quantities remain available in Stockroom.</p>}{b.notes.filter(n=>!n.done&&n.due&&n.due<=todayStr()).map(n=><p key={n.id}>{n.text||n.note} · {n.due}</p>)}<Action onClick={()=>p.go('notes')}>View reminders</Action></Panel></div><Panel title="Latest activity">{b.tx.slice(-6).reverse().map(t=>{const [desc,total]=txDesc(b,t,R);return <div key={t.id} className="health-row"><span>{t.no} · {desc}<small className="block muted">{t.date}{t.void?' · Voided':''}</small></span><strong>{fmt(total||0)}</strong></div>})}{!b.tx.length&&<p className="muted">A clean slate. Your first transaction will appear here.</p>}</Panel></div>}
+'use client'
+import { useEffect, useRef, useState } from 'react'
+import { User, Session, AuthChangeEvent } from '@supabase/supabase-js'
+import { getSupabaseBrowserClient } from '@/lib/supabase/client'
+import { Book, ModuleProps } from '@/lib/duka/types'
+import { loadBook, saveBook, SavedBook } from '@/lib/duka/store'
+import {
+  replay,
+  fmt,
+  plNums,
+  monthStart,
+  todayStr,
+  balOf,
+  cashSum,
+  addDaysStr,
+  txDesc,
+} from '@/lib/duka/engine'
+import {
+  Stock,
+  Money,
+  Contacts,
+  Employees,
+  Payroll,
+  Manufacturing,
+  Notes,
+  Panel,
+  Action,
+  Input,
+} from './operations'
+import { Settings } from './settings'
+import { Accounting } from './accounting'
+import { POS, Sales } from './sales'
+import { exportBackup } from '@/lib/duka/exports'
+import { BusinessAccess, tenantRequest } from '@/lib/duka/tenant-client'
+import { BusinessTools, Cashier, InviteAccept } from './business'
+import { Billing } from './billing'
+import type { Entitlements } from '@/lib/duka/entitlements'
+const modules = [
+  ['home', 'Overview', '◫'],
+  ['pos', 'Point of sale', '＋'],
+  ['sales', 'Sales & invoices', '↗'],
+  ['stock', 'Stockroom', '▦'],
+  ['money', 'Money movements', '⇄'],
+  ['accounting', 'Accounting & reports', '≡'],
+  ['contacts', 'Customers & suppliers', '♧'],
+  ['employees', 'Employees', '♙'],
+  ['payroll', 'Payroll', '▤'],
+  ['manufacturing', 'Manufacturing', '⚒'],
+  ['notes', 'Notes & reminders', '☷'],
+  ['settings', 'Business settings', '⚙'],
+  ['billing', 'Billing', '◇'],
+  ['account', 'Your account', '○'],
+]
+export default function DukaApp() {
+  const [user, U] = useState<User | null>(null),
+    [ready, Ready] = useState(false),
+    [saved, Saved] = useState<SavedBook | null>(null),
+    [error, E] = useState(''),
+    [status, Status] = useState(''),
+    [busy, B] = useState(false),
+    [mod, M] = useState('home'),
+    [menu, Menu] = useState(false),
+    [dark, Dark] = useState(false),
+    [recovery, Recovery] = useState(false),
+    [loggingOut, LoggingOut] = useState(false),
+    [businesses, Businesses] = useState<BusinessAccess[]>([]),
+    [businessId, BusinessId] = useState(''),
+    [invite, Invite] = useState('')
+  const [entitlements, SetEntitlements] = useState<Entitlements | null>(null),
+    [planUsage, SetPlanUsage] = useState<{ monthly_sales: number; users: number } | null>(null),
+    [planError, SetPlanError] = useState('')
+  const business = businesses.find((b) => b.id === businessId)
+  const current = useRef<SavedBook | null>(null),
+    owner = useRef<string | null>(null),
+    saving = useRef(false)
+  const c = getSupabaseBrowserClient()
+  useEffect(() => {
+    let alive = true
+    if (new URLSearchParams(location.search).get('auth') === 'recovery') Recovery(true)
+    c.auth.getUser().then(({ data }: { data: { user: User | null } }) => {
+      if (alive) {
+        U(data.user)
+        Ready(true)
+      }
+    })
+    const { data } = c.auth.onAuthStateChange((event: AuthChangeEvent, session: Session | null) => {
+      if (!alive) return
+      U(session?.user || null)
+      if (event === 'PASSWORD_RECOVERY') Recovery(true)
+      Ready(true)
+    })
+    Dark(localStorage.getItem('duka-theme') === 'dark')
+    return () => {
+      alive = false
+      data.subscription.unsubscribe()
+    }
+  }, [c])
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', dark)
+    localStorage.setItem('duka-theme', dark ? 'dark' : 'light')
+  }, [dark])
+  async function listBusinesses() {
+    try {
+      const r = await tenantRequest('businesses')
+      Businesses(r.businesses)
+      BusinessId((id) =>
+        r.businesses.some((b: BusinessAccess) => b.id === id) ? id : r.businesses[0]?.id || '',
+      )
+    } catch (e) {
+      current.current = null
+      Saved(null)
+      Businesses([])
+      E(e instanceof Error ? e.message : 'Could not load businesses.')
+    }
+  }
+  useEffect(() => {
+    current.current = null
+    Saved(null)
+    Businesses([])
+    BusinessId('')
+    const token = new URLSearchParams(location.hash.slice(1)).get('invite')
+    if (token) Invite(token)
+    if (user) void listBusinesses()
+  }, [user?.id])
+  useEffect(() => {
+    if (!user) return
+    const check = () => void listBusinesses()
+    window.addEventListener('focus', check)
+    const timer = setInterval(check, 30000)
+    return () => {
+      window.removeEventListener('focus', check)
+      clearInterval(timer)
+    }
+  }, [user?.id])
+  useEffect(() => {
+    let alive = true
+    SetEntitlements(null)
+    SetPlanUsage(null)
+    SetPlanError('')
+    if (!user || business?.role !== 'owner') return
+    const check = async () => {
+      try {
+        const r = await tenantRequest('entitlements', business.id)
+        if (alive) {
+          SetEntitlements(r.entitlements)
+          SetPlanUsage(r.usage)
+          SetPlanError('')
+        }
+      } catch {
+        if (alive) {
+          SetEntitlements(null)
+          SetPlanUsage(null)
+          SetPlanError('Plan details unavailable. Refresh to retry; your records are safe.')
+        }
+      }
+    }
+    void check()
+    window.addEventListener('focus', check)
+    const timer = setInterval(check, 30000)
+    return () => {
+      alive = false
+      window.removeEventListener('focus', check)
+      clearInterval(timer)
+    }
+  }, [user?.id, business?.id, business?.role])
+  async function refresh() {
+    if (!user || !business || business.role !== 'owner') return
+    E('')
+    B(true)
+    const scope = user.id + ':' + business.id
+    try {
+      const next = await loadBook(business.id)
+      if (owner.current === scope) {
+        current.current = next
+        Saved(next)
+      }
+    } catch (e) {
+      current.current = null
+      Saved(null)
+      E(e instanceof Error ? e.message : 'Could not load books.')
+    } finally {
+      B(false)
+    }
+  }
+  useEffect(() => {
+    owner.current = user && business ? user.id + ':' + business.id : null
+    current.current = null
+    Saved(null)
+    M('home')
+    if (user && business?.role === 'owner') void refresh()
+  }, [user?.id, business?.id, business?.role])
+  async function replace(book: Book) {
+    if (saving.current) throw Error('A save is already in progress. Please wait.')
+    if (!user || !current.current) throw Error('Sign in and load your books first.')
+    const id = business?.id
+    if (!id || business?.role !== 'owner') throw Error('Owner access required.')
+    saving.current = true
+    B(true)
+    E('')
+    const scope = user.id + ':' + id
+    try {
+      const next = await saveBook(id, book, current.current.revision)
+      if (owner.current !== scope) throw Error('Account changed while saving.')
+      current.current = next
+      Saved(next)
+      Status('Saved to your private books')
+    } catch (e) {
+      E(e instanceof Error ? e.message : 'Could not save.')
+      throw e
+    } finally {
+      saving.current = false
+      B(false)
+    }
+  }
+  async function mutate(change: (b: Book) => void, message?: string) {
+    if (!current.current) throw Error('Books are still loading.')
+    const draft = structuredClone(current.current.book)
+    change(draft)
+    await replace(draft)
+    Status(message || 'Saved')
+  }
+  async function logout() {
+    if (saving.current || busy || loggingOut) return
+    LoggingOut(true)
+    E('')
+    try {
+      const { error } = await c.auth.signOut()
+      if (error) throw error
+      owner.current = null
+      current.current = null
+      Saved(null)
+      U(null)
+      Recovery(false)
+      Menu(false)
+      M('home')
+      Status('')
+      sessionStorage.removeItem('duka-recovery')
+    } catch (e) {
+      E(e instanceof Error ? e.message : 'Could not log out. Please try again.')
+    } finally {
+      LoggingOut(false)
+    }
+  }
+  function go(m: string) {
+    M(m)
+    Menu(false)
+    Status('')
+  }
+  const p: ModuleProps | null =
+    saved && business?.role === 'owner'
+      ? { book: saved.book, R: replay(saved.book), mutate, replace, go, busy, notify: Status }
+      : null
+  if (!ready)
+    return (
+      <div className="auth-page">
+        <div className="card p-8">Opening Duka Books…</div>
+      </div>
+    )
+  if (!user) return <Auth key="auth" />
+  if (recovery)
+    return (
+      <div className="auth-page">
+        <PasswordRecovery
+          done={() => {
+            sessionStorage.removeItem('duka-recovery')
+            history.replaceState(null, '', '/')
+            Recovery(false)
+          }}
+        />
+      </div>
+    )
+  const switcher = (
+    <div className="flex flex-wrap items-center gap-3">
+      <label>
+        Business{' '}
+        <select
+          aria-label="Choose business"
+          disabled={busy}
+          value={businessId}
+          onChange={(e) => {
+            current.current = null
+            Saved(null)
+            BusinessId(e.target.value)
+          }}
+        >
+          {businesses.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name} · {b.role}
+            </option>
+          ))}
+        </select>
+      </label>
+      <Action
+        disabled={busy}
+        onClick={async () => {
+          const name = prompt('New business name')
+          if (!name) return
+          try {
+            const r = await tenantRequest('create', undefined, { name })
+            await listBusinesses()
+            BusinessId(r.id)
+          } catch (e) {
+            E(e instanceof Error ? e.message : 'Could not create business.')
+          }
+        }}
+      >
+        New business
+      </Action>
+    </div>
+  )
+  if (invite)
+    return (
+      <div className="auth-page">
+        <div className="card p-8">
+          <InviteAccept
+            token={invite}
+            onAccepted={() => {
+              Invite('')
+              history.replaceState(null, '', '/')
+              void listBusinesses()
+            }}
+          />
+          <Action
+            onClick={() => {
+              Invite('')
+              history.replaceState(null, '', '/')
+            }}
+          >
+            Back to businesses
+          </Action>
+        </div>
+      </div>
+    )
+  if (!business || business.role === 'staff')
+    return (
+      <div className="p-4 md:p-8 space-y-6">
+        <header className="flex flex-wrap justify-between gap-4">
+          <h1>Duka Books</h1>
+          {switcher}
+          <Action onClick={logout}>Log out</Action>
+        </header>
+        {error && (
+          <p role="alert" className="notice error">
+            {error}
+          </p>
+        )}
+        {business ? (
+          <Cashier key={user.id + business.id} business={business} />
+        ) : (
+          <Panel title="Your businesses">
+            <p>Select or create a business to continue.</p>
+            <Action onClick={listBusinesses}>Refresh businesses</Action>
+          </Panel>
+        )}
+      </div>
+    )
+  return (
+    <div className="app-shell">
+      <aside className={'sidebar ' + (menu ? 'open' : '')}>
+        <a className="brand" href="/">
+          duka<span>books</span>
+          <small>CLARITY FOR YOUR BUSINESS</small>
+        </a>
+        <p className="nav-caption">WORKSPACE</p>
+        <nav>
+          {modules
+            .filter(
+              ([id]) =>
+                ['account', 'settings', 'billing'].includes(id) || p?.book.settings.modules?.[id] !== false,
+            )
+            .map(([id, title, icon], i) => (
+              <div key={id}>
+                {[4, 7, 11].includes(i) && (
+                  <p className="nav-caption">
+                    {i === 4 ? 'FINANCE' : i === 7 ? 'OPERATIONS' : 'PREFERENCES'}
+                  </p>
+                )}
+                <button onClick={() => go(id)} className={mod === id ? 'active' : ''}>
+                  <span aria-hidden>{icon}</span>
+                  {title}
+                </button>
+              </div>
+            ))}
+        </nav>
+        <div className="sidebar-foot">
+          <span className="live-dot" /> Private Supabase workspace<small>{user.email}</small>
+        </div>
+      </aside>
+      {menu && <button className="scrim" aria-label="Close menu" onClick={() => Menu(false)} />}
+      <div className="workspace">
+        <header className="topbar">
+          <div className="flex items-center gap-3">
+            <button className="mobile-menu" onClick={() => Menu(!menu)} aria-label="Open navigation">
+              ☰
+            </button>
+            {switcher}
+            <span className="workspace-label">WORKSPACE</span>
+          </div>
+          <div className="flex items-center gap-4">
+            <span className="save-state">{busy ? 'Syncing…' : '● Private & connected'}</span>
+            <button aria-label="Toggle light or dark theme" onClick={() => Dark(!dark)}>
+              {dark ? '☀' : '◐'}
+            </button>
+            <button type="button" disabled={busy || loggingOut} onClick={logout}>
+              {loggingOut ? 'Logging out…' : 'Log out'}
+            </button>
+            <button className="avatar" onClick={() => go('account')} aria-label="Your account">
+              {user.email?.[0].toUpperCase()}
+            </button>
+          </div>
+        </header>
+        <main className="main-content">
+          <div className="page-heading">
+            <div>
+              <p className="eyebrow">YOUR BUSINESS, IN FOCUS</p>
+              <h1>{modules.find((m) => m[0] === mod)?.[1]}</h1>
+            </div>
+            <p className="muted">
+              {new Date().toLocaleDateString('en-KE', { weekday: 'long', day: 'numeric', month: 'long' })}
+            </p>
+          </div>
+          {error && (
+            <div role="alert" className="notice error">
+              <p>{error}</p>
+              <Action disabled={busy} onClick={refresh}>
+                Refresh books
+              </Action>
+              {p && <Action onClick={() => exportBackup(p.book)}>Download current backup</Action>}
+            </div>
+          )}
+          {status && (
+            <div className="notice" role="status">
+              {status}
+              <button onClick={() => Status('')} aria-label="Dismiss message">
+                ×
+              </button>
+            </div>
+          )}
+          <div className="notice" role="status">
+            <div>
+              <strong>{entitlements ? entitlements.name + ' plan' : 'Your subscription'}</strong>
+              <p>
+                {planError ||
+                  (!entitlements
+                    ? 'Checking plan access…'
+                    : entitlements.status === 'trialing'
+                      ? `Trial: ${Math.max(0, Math.ceil((new Date(entitlements.current_period_end || '').getTime() - Date.now()) / 86400000))} days left. Then Free limits apply unless paid.`
+                      : entitlements.status === 'expired'
+                        ? 'Your paid period ended. Free limits apply; existing data is preserved.'
+                        : 'Your plan limits are checked securely on every new record.')}
+              </p>
+              {entitlements &&
+                p &&
+                ((entitlements.max_products !== null && p.book.items.length > entitlements.max_products) ||
+                  (entitlements.max_users !== null && (planUsage?.users || 0) > entitlements.max_users) ||
+                  (entitlements.max_monthly_sales !== null &&
+                    (planUsage?.monthly_sales || 0) >= entitlements.max_monthly_sales) ||
+                  (!entitlements.features.multiple_branches && p.book.whs.length > 1)) && (
+                  <p>
+                    Plan quota reached or exceeded. Upgrade before creating more records, or reduce usage
+                    where possible. Viewing, corrections and recovery downloads remain available.
+                  </p>
+                )}
+              {entitlements && (
+                <p className="muted">
+                  Products: {p?.book.items.length ?? '—'} / {entitlements.max_products ?? 'unlimited'} · Sales
+                  this month: {planUsage?.monthly_sales ?? '—'} /{' '}
+                  {entitlements.max_monthly_sales ?? 'unlimited'} · Users: {planUsage?.users ?? '—'} /{' '}
+                  {entitlements.max_users ?? 'unlimited'}
+                </p>
+              )}
+            </div>
+            <Action onClick={() => go('billing')}>Manage billing</Action>
+            {p && <Action onClick={() => exportBackup(p.book)}>Download recovery backup</Action>}
+          </div>
+          {mod === 'settings' && !p ? (
+            <BusinessTools business={business} onChanged={listBusinesses} />
+          ) : mod === 'billing' ? (
+            <Billing business={business} />
+          ) : !p ? (
+            <Panel title={error ? 'Books unavailable' : 'Loading your private books'}>
+              <p>
+                {error
+                  ? 'Use Refresh books to try again.'
+                  : 'Please wait while we securely open your workspace.'}
+              </p>
+              <Action disabled={busy || loggingOut} onClick={logout}>
+                {loggingOut ? 'Logging out…' : 'Log out'}
+              </Action>
+            </Panel>
+          ) : (
+            <>
+              {mod === 'home' && <Home {...p} lowStock={!!entitlements?.features.low_stock_alerts} />}
+              {mod === 'pos' && <POS {...p} />}
+              {mod === 'sales' && <Sales {...p} />}
+              {mod === 'stock' && <Stock {...p} />}
+              {mod === 'money' && <Money {...p} />}
+              {mod === 'accounting' && (
+                <>
+                  {!entitlements?.features.reports && (
+                    <div className="notice">
+                      <p>
+                        Your existing accounts remain viewable. Upgrade to Duka for report exports and
+                        advanced reporting features.
+                      </p>
+                      <Action onClick={() => go('billing')}>View plans</Action>
+                    </div>
+                  )}
+                  <Accounting
+                    {...p}
+                    authorizeExport={async (all = false) => {
+                      const r = await tenantRequest('authorize-export', business.id, { all })
+                      if (!r.ok) throw Error('Upgrade your plan for this export.')
+                    }}
+                  />
+                </>
+              )}
+              {mod === 'contacts' && <Contacts {...p} />}
+              {mod === 'employees' && <Employees {...p} />}
+              {mod === 'payroll' && <Payroll {...p} />}
+              {mod === 'manufacturing' && <Manufacturing {...p} />}
+              {mod === 'notes' && <Notes {...p} />}
+              {mod === 'settings' && (
+                <>
+                  <BusinessTools business={business} onChanged={listBusinesses} />
+                  <Settings key={p.book.shop} {...p} />
+                </>
+              )}
+              {mod === 'account' && <Account user={user} {...p} />}
+            </>
+          )}
+        </main>
+        <footer className="app-footer">
+          Duka Books <span>Built for the everyday business.</span>
+        </footer>
+      </div>
+      <nav className="bottom-nav">
+        {[
+          ['home', 'Overview'],
+          ['pos', 'Sell'],
+          ['stock', 'Stock'],
+          ['more', 'More'],
+        ].map(([id, t]) => (
+          <button
+            key={id}
+            className={mod === id ? 'active' : ''}
+            onClick={() => (id === 'more' ? Menu(!menu) : go(id))}
+          >
+            {t}
+          </button>
+        ))}
+      </nav>
+    </div>
+  )
+}
+function Auth() {
+  const c = getSupabaseBrowserClient()
+  const [mode, M] = useState('login'),
+    [email, E] = useState(''),
+    [password, P] = useState(''),
+    [busy, B] = useState(false),
+    [msg, Msg] = useState(''),
+    [error, Err] = useState('')
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    B(true)
+    Err('')
+    Msg('')
+    try {
+      const redirect = location.origin + '/auth/callback'
+      if (mode === 'signup') {
+        const r = await c.auth.signUp({ email, password, options: { emailRedirectTo: redirect } })
+        if (r.error) throw r.error
+        Msg(
+          r.data.session
+            ? 'Account created. Opening your blank books…'
+            : 'Check your email to confirm your account, then sign in. Your books start blank.',
+        )
+      } else if (mode === 'reset') {
+        const r = await c.auth.resetPasswordForEmail(email, { redirectTo: redirect })
+        if (r.error) throw r.error
+        Msg('If an account exists, a password recovery email has been requested.')
+      } else {
+        const r = await c.auth.signInWithPassword({ email, password })
+        if (r.error) throw r.error
+      }
+    } catch (e) {
+      Err(e instanceof Error ? e.message : 'Could not continue. Please try again.')
+    } finally {
+      B(false)
+    }
+  }
+  return (
+    <div className="auth-page">
+      <section className="auth-story">
+        <a className="brand" href="/">
+          duka<span>books</span>
+        </a>
+        <p className="eyebrow">LESS GUESSWORK. MORE CLARITY.</p>
+        <h1>
+          Your business.
+          <br />
+          All accounted for.
+        </h1>
+        <p>
+          From the first sale to the month-end numbers. Keep your stock, money and daily operations together
+          in one private workspace.
+        </p>
+        <div className="story-ledger">
+          <span>SELL WITH CONFIDENCE</span>
+          <strong>Every sale has a story.</strong>
+          <div>
+            <span>Sales & invoices</span>
+            <b>↗</b>
+          </div>
+          <div>
+            <span>Stock & purchasing</span>
+            <b>▦</b>
+          </div>
+          <div>
+            <span>Accounts & reports</span>
+            <b>≡</b>
+          </div>
+        </div>
+        <small>KSh bookkeeping · Private books · Clear decisions</small>
+      </section>
+      <section className="auth-form-wrap">
+        <form className="auth-form" onSubmit={submit}>
+          <p className="eyebrow">WELCOME TO DUKA BOOKS</p>
+          <h2>
+            {mode === 'signup'
+              ? 'A fresh start for your books'
+              : mode === 'reset'
+                ? 'Let’s get you back in'
+                : 'Welcome back.'}
+          </h2>
+          <p className="muted">
+            {mode === 'signup'
+              ? 'Create your account. Your business records stay private.'
+              : mode === 'reset'
+                ? 'Enter your account email for a recovery link.'
+                : 'Sign in to pick up where you left off.'}
+          </p>
+          {error && (
+            <p className="notice error" role="alert">
+              {error}
+            </p>
+          )}
+          {msg && (
+            <p className="notice" role="status">
+              {msg}
+            </p>
+          )}
+          <Input
+            label="Email address"
+            type="email"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(e: any) => E(e.target.value)}
+          />
+          {mode !== 'reset' && (
+            <Input
+              label="Password"
+              type="password"
+              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+              required
+              minLength={mode === 'signup' ? 8 : undefined}
+              value={password}
+              onChange={(e: any) => P(e.target.value)}
+            />
+          )}
+          <button className="primary" disabled={busy}>
+            {busy
+              ? 'Please wait…'
+              : mode === 'signup'
+                ? 'Create account →'
+                : mode === 'reset'
+                  ? 'Send recovery link'
+                  : 'Sign in →'}
+          </button>
+          <div className="auth-options">
+            <button
+              type="button"
+              onClick={() => {
+                M(mode === 'signup' ? 'login' : 'signup')
+                Err('')
+                Msg('')
+              }}
+            >
+              {mode === 'signup' ? 'Already have an account? Sign in' : 'New here? Create account'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                M(mode === 'reset' ? 'login' : 'reset')
+                Err('')
+                Msg('')
+              }}
+            >
+              {mode === 'reset' ? 'Back to sign in' : 'Forgot password?'}
+            </button>
+          </div>
+          <p className="auth-fine">
+            Your own books, not a shared sample. Email confirmation is required before your first sign in.
+          </p>
+        </form>
+      </section>
+    </div>
+  )
+}
+function PasswordRecovery({ done }: { done: () => void }) {
+  const [password, P] = useState(''),
+    [error, E] = useState(''),
+    [busy, B] = useState(false)
+  return (
+    <form
+      className="card p-8 space-y-5"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        B(true)
+        const r = await getSupabaseBrowserClient().auth.updateUser({ password })
+        B(false)
+        if (r.error) E(r.error.message)
+        else done()
+      }}
+    >
+      <h1>Choose a new password</h1>
+      <Input
+        label="New password"
+        type="password"
+        minLength={8}
+        required
+        value={password}
+        onChange={(e: any) => P(e.target.value)}
+      />
+      {error && <p role="alert">{error}</p>}
+      <button disabled={busy} className="primary">
+        Update password
+      </button>
+    </form>
+  )
+}
+function Account(p: ModuleProps & { user: User }) {
+  const [password, P] = useState(''),
+    [confirmation, C] = useState(''),
+    [error, E] = useState(''),
+    [busy, B] = useState(false)
+  const c = getSupabaseBrowserClient()
+  return (
+    <div className="space-y-6">
+      <Panel title="Your private account">
+        <p>{p.user.email}</p>
+        <p className="muted">
+          Access to this business is controlled by its owner and staff memberships. Manage staff in Business
+          settings.
+        </p>
+        <Action
+          onClick={async () => {
+            const r = await c.auth.signOut()
+            if (r.error) E(r.error.message)
+          }}
+        >
+          Sign out
+        </Action>
+      </Panel>
+      <Panel title="Permanently delete account">
+        <p>
+          Account deletion is blocked while you own a business, to protect shared financial records. Your
+          memberships are removed when deletion is allowed.
+        </p>
+        <Action onClick={() => exportBackup(p.book)}>Download backup first</Action>
+        <Input
+          label="Confirm your current password"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e: any) => P(e.target.value)}
+        />
+        <Input label="Type DELETE to confirm" value={confirmation} onChange={(e: any) => C(e.target.value)} />
+        {error && (
+          <p role="alert" className="notice error">
+            {error}
+          </p>
+        )}
+        <Action
+          disabled={busy || p.busy || confirmation !== 'DELETE' || !password}
+          onClick={async () => {
+            if (!confirm('Permanently delete your account and all of your books?')) return
+            B(true)
+            E('')
+            try {
+              const r = await c.functions.invoke('delete-account', { body: { confirmation, password } })
+              if (r.error || !r.data?.deleted)
+                throw Error(
+                  r.data?.error || 'Account deletion could not be completed. Your session has been kept.',
+                )
+              await c.auth.signOut({ scope: 'local' })
+              location.assign('/')
+            } catch (e) {
+              E(e instanceof Error ? e.message : 'Could not delete account.')
+            } finally {
+              B(false)
+            }
+          }}
+        >
+          Permanently delete my account
+        </Action>
+        <Action
+          onClick={() => {
+            P('')
+            C('')
+            E('')
+          }}
+        >
+          Cancel
+        </Action>
+      </Panel>
+    </div>
+  )
+}
+function Home(p: ModuleProps & { lowStock: boolean }) {
+  const { book: b, R } = p
+  const nums = plNums(b, R, monthStart(), todayStr()),
+    cash = cashSum(b, (a) => balOf(R, a)),
+    stock = b.items.reduce((s, i) => s + (R.qty[i.id] || 0) * (R.avg[i.id] || 0), 0)
+  const days = Array.from({ length: 30 }, (_, i) => addDaysStr(todayStr(), i - 29))
+  const values = days.map((d) =>
+    b.tx
+      .filter((t) => !t.void && t.type === 'sale' && t.date === d)
+      .reduce((s, t) => s + (R.der[t.id]?.total || 0), 0),
+  )
+  const max = Math.max(...values, 1)
+  const tops = b.items
+    .map((i) => ({
+      ...i,
+      total: b.tx
+        .filter((t) => !t.void && t.type === 'sale')
+        .reduce(
+          (s, t) =>
+            s +
+            (t.lines || [])
+              .filter((l: any) => l.item === i.id)
+              .reduce((s: number, l: any) => s + l.qty * l.price, 0),
+          0,
+        ),
+    }))
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 5)
+  return (
+    <div className="space-y-6">
+      <section className="overview-intro">
+        <div>
+          <p className="eyebrow">{b.sample ? 'SAMPLE BOOKS · EXPLICITLY LOADED' : 'A CLEARER PICTURE'}</p>
+          <h2>
+            Good business starts with
+            <br />
+            knowing your numbers.
+          </h2>
+          <p>Your sales, stock and money. One connected view.</p>
+        </div>
+        <button className="primary" onClick={() => p.go('pos')}>
+          ＋ Make a sale
+        </button>
+      </section>
+      <div className="metric-grid">
+        {[
+          ['Sales this month', nums.sales, 'Revenue recorded'],
+          ['Net profit', nums.net, 'After recorded expenses'],
+          ['Available funds', cash, 'Cash, M-Pesa & bank'],
+          ['Stock value', stock, 'Weighted-average cost'],
+        ].map(([t, v, s]) => (
+          <section className="metric card" key={t}>
+            <p>{t}</p>
+            <strong>{fmt(Number(v))}</strong>
+            <small>{s}</small>
+          </section>
+        ))}
+      </div>
+      {!b.items.length && (
+        <Panel title="Make this workspace yours">
+          <p>
+            Start with your products and opening balances. Your account begins with blank books; sample data
+            is never added automatically.
+          </p>
+          <div className="flex gap-3 flex-wrap">
+            <Action onClick={() => p.go('stock')}>Add your first product</Action>
+            <Action onClick={() => p.go('settings')}>Business setup / import backup</Action>
+          </div>
+        </Panel>
+      )}
+      <div className="dashboard-columns">
+        <Panel title="Sales · last 30 days">
+          <div className="sales-chart" aria-label="Daily sales chart">
+            {values.map((v, i) => (
+              <div
+                key={days[i]}
+                title={`${days[i]}: ${fmt(v)}`}
+                style={{ height: Math.max(2, (v / max) * 100) + '%' }}
+              />
+            ))}
+          </div>
+          <div className="flex justify-between muted text-xs">
+            <span>{days[0]}</span>
+            <span>{todayStr()}</span>
+          </div>
+        </Panel>
+        <Panel title="Business health">
+          <div className="health-row">
+            <span>Gross margin</span>
+            <strong>{nums.sales ? ((100 * nums.gp) / nums.sales).toFixed(1) : '0'}%</strong>
+          </div>
+          <div className="health-row">
+            <span>Customers owe you</span>
+            <strong>{fmt(Object.values(R.deb).reduce((s: number, n: any) => s + n, 0))}</strong>
+          </div>
+          <div className="health-row">
+            <span>You owe suppliers</span>
+            <strong>{fmt(Object.values(R.cred).reduce((s: number, n: any) => s + n, 0))}</strong>
+          </div>
+          <Action onClick={() => p.go('accounting')}>Explore all 25 reports →</Action>
+        </Panel>
+      </div>
+      <div className="dashboard-columns">
+        <Panel title="Top selling products">
+          {tops
+            .filter((i) => i.total > 0)
+            .map((i, j) => (
+              <div className="health-row" key={i.id}>
+                <span>
+                  <small className="mr-4 opacity-50">0{j + 1}</small>
+                  {i.name}
+                </span>
+                <strong>{fmt(i.total)}</strong>
+              </div>
+            ))}
+          {!tops.some((i) => i.total > 0) && (
+            <p className="muted">Your bestsellers will appear after your first sales.</p>
+          )}
+        </Panel>
+        <Panel title="Needs your attention">
+          {p.lowStock &&
+            b.items
+              .filter((i) => (R.qty[i.id] || 0) <= i.reorder)
+              .map((i) => (
+                <div className="health-row" key={i.id}>
+                  <span>{i.name}</span>
+                  <span className="warning">
+                    {R.qty[i.id] || 0} {i.unit} left
+                  </span>
+                </div>
+              ))}
+          {p.lowStock && !b.items.some((i) => (R.qty[i.id] || 0) <= i.reorder) && (
+            <p className="muted">No low-stock alerts right now.</p>
+          )}
+          {!p.lowStock && (
+            <p className="muted">
+              Low-stock alerts are included with Duka. Stock quantities remain available in Stockroom.
+            </p>
+          )}
+          {b.notes
+            .filter((n) => !n.done && n.due && n.due <= todayStr())
+            .map((n) => (
+              <p key={n.id}>
+                {n.text || n.note} · {n.due}
+              </p>
+            ))}
+          <Action onClick={() => p.go('notes')}>View reminders</Action>
+        </Panel>
+      </div>
+      <Panel title="Latest activity">
+        {b.tx
+          .slice(-6)
+          .reverse()
+          .map((t) => {
+            const [desc, total] = txDesc(b, t, R)
+            return (
+              <div key={t.id} className="health-row">
+                <span>
+                  {t.no} · {desc}
+                  <small className="block muted">
+                    {t.date}
+                    {t.void ? ' · Voided' : ''}
+                  </small>
+                </span>
+                <strong>{fmt(total || 0)}</strong>
+              </div>
+            )
+          })}
+        {!b.tx.length && <p className="muted">A clean slate. Your first transaction will appear here.</p>}
+      </Panel>
+    </div>
+  )
+}
