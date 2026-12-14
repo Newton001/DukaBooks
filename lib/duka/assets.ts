@@ -150,3 +150,9 @@ export function withAdvance<T extends { emp: string; net: number }>(line: T, owe
   const adv = r2(Math.max(0, Math.min(num(owed[line.emp]), line.net)))
   return { ...line, adv, net: r2(line.net - adv) }
 }
+
+/** Variant combinations from option lists, e.g. [['S','M'],['Red','Blue']] → ['S / Red', 'S / Blue', ...]. */
+export function combos(lists: string[][]): string[] {
+  const clean = lists.map((l) => l.map((x) => x.trim()).filter(Boolean)).filter((l) => l.length)
+  return clean.reduce<string[]>((acc, list) => (acc.length ? acc.flatMap((a) => list.map((x) => a + ' / ' + x)) : list.slice()), [])
+}

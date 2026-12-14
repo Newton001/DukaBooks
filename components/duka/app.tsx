@@ -1242,8 +1242,9 @@ function Account(p: ModuleProps & { user: User }) {
       <TwoStepSettings />
       <Panel title="Permanently delete account">
         <p>
-          Account deletion is blocked while you own a business, to protect shared financial records. Your
-          memberships are removed when deletion is allowed.
+          Deleting your account removes your login and every business you own where you are the only member, with all
+          their records. It cannot be undone. If others work in your business, remove them first; a renewing card plan
+          must be stopped in Billing first. Download a backup before you continue.
         </p>
         <Action onClick={() => exportBackup(p.book)}>Download backup first</Action>
         <Input
@@ -1266,11 +1267,16 @@ function Account(p: ModuleProps & { user: User }) {
             B(true)
             E('')
             try {
-              const r = await c.functions.invoke('delete-account', { body: { confirmation, password } })
-              if (r.error || !r.data?.deleted)
-                throw Error(
-                  r.data?.error || 'Account deletion could not be completed. Your session has been kept.',
-                )
+              const { data } = await c.auth.getSession()
+              if (!data.session) throw Error('Sign in again to continue.')
+              const res = await fetch('/api/account/delete', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session.access_token}` },
+                body: JSON.stringify({ confirmation, password }),
+              })
+              const r = await res.json().catch(() => ({}))
+              if (!res.ok || !r.deleted) throw Error(r.error || 'Account deletion could not be completed. Your session has been kept.')
+              await clearCache()
               await c.auth.signOut({ scope: 'local' })
               location.assign('/')
             } catch (e) {

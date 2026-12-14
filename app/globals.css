@@ -398,3 +398,9 @@ table.data th,table.data td{padding:10px 14px}
 .budget-bar small{position:relative;display:block;text-align:center;font-size:11px;line-height:18px;font-weight:600}
 .cashier-sms .sms-receipt{justify-content:flex-start;max-width:none}
 .cashier-sms .sms-receipt input,.cashier-sms .sms-receipt button{border-color:var(--line)}
+.variant-box{background:var(--surface);border-radius:16px;padding:20px;width:min(460px,92vw);max-height:80vh;overflow:auto;display:flex;flex-direction:column;gap:14px}
+.variant-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.variant-list button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;border:1px solid var(--line);border-radius:12px;padding:12px;font-weight:600;text-align:left}
+.variant-list button small{font-weight:400;color:var(--quiet)}
+.variant-list button:hover:not(:disabled){border-color:var(--brand);background:var(--soft-2)}
+.variant-list button:disabled{opacity:.45}

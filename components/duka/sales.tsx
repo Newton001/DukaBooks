@@ -310,11 +310,27 @@ export function POS(
     })
   }
   const sellable = book.items.filter((i) => !i.raw)
+  const [pickGroup, PickGroup] = useState('')
   const usedCats = book.cats.filter((c) => sellable.some((i) => i.cat === c.id))
   const results = sellable.filter(
     (i) =>
       (!cat || i.cat === cat) && (i.name + ' ' + (i.code || '')).toLowerCase().includes(query.toLowerCase()),
   )
+  // Variants of one product show as a single card; tapping it opens a chooser.
+  const cards = Object.values(
+    results.reduce<Record<string, { group: string; name: string; items: typeof results; min: number; max: number; stock: number }>>((m, i) => {
+      if (!i.group) return m
+      const price = toInc(book, i, priceOf(i, tier))
+      const g = (m[i.group] ??= { group: i.group, name: i.groupName || i.name, items: [], min: price, max: price, stock: 0 })
+      g.items.push(i)
+      g.min = Math.min(g.min, price)
+      g.max = Math.max(g.max, price)
+      g.stock += num(p.R.stock[i.id]?.[wh])
+      return m
+    }, {}),
+  )
+  const chooser = pickGroup ? sellable.filter((i) => i.group === pickGroup) : []
+
   const payLabel = Object.fromEntries(payOpts(book, 'Customer credit'))
   const payName = (x: RecordData) =>
     x.pay === 'split'
@@ -542,7 +558,26 @@ export function POS(
             </div>
           )}
           <div className="product-grid">
-            {results.map((i) => {
+            {cards.map((g) =>
+              g.group ? (
+                <button type="button" key={'g' + g.group} onClick={() => PickGroup(g.group)} className="product-card">
+                  <span className="product-thumb" aria-hidden>
+                    {g.items[0].img ? <img src={g.items[0].img} alt="" /> : <Package size={40} strokeWidth={1.5} />}
+                  </span>
+                  <span className="product-name">{g.name}</span>
+                  <span className="product-price">
+                    {g.min === g.max ? fmt2(g.min) : `${fmt2(g.min)} – ${fmt2(g.max)}`}
+                  </span>
+                  <span className={'product-stock ' + (g.stock <= 0 ? 'out' : '')}>
+                    {g.items.length} options · {g.stock <= 0 ? 'Out of stock' : `${g.stock} left`}
+                  </span>
+                  <span className="product-add" aria-hidden>
+                    <ChevronDown size={20} />
+                  </span>
+                </button>
+              ) : null,
+            )}
+            {results.filter((i) => !i.group && !(i.hasVariants && num(p.R.stock[i.id]?.[wh]) <= 0)).map((i) => {
               const left = num(p.R.stock[i.id]?.[wh])
               const inCart = lines.filter((l) => l.item === i.id).reduce((s, l) => s + l.qty, 0)
               return (
@@ -563,6 +598,35 @@ export function POS(
               )
             })}
           </div>
+          {chooser.length > 0 && (
+            <div className="scan-modal" role="dialog" aria-label={'Choose ' + (chooser[0].groupName || '')} onClick={() => PickGroup('')}>
+              <div className="variant-box" onClick={(e) => e.stopPropagation()}>
+                <strong className="block text-lg">{chooser[0].groupName}</strong>
+                <div className="variant-list">
+                  {chooser.map((v) => {
+                    const left = num(p.R.stock[v.id]?.[wh])
+                    return (
+                      <button
+                        type="button"
+                        key={v.id}
+                        disabled={left <= 0}
+                        onClick={() => {
+                          add(v.id)
+                          PickGroup('')
+                        }}
+                      >
+                        <span data-no-translate>{v.variant || v.name}</span>
+                        <small>
+                          {fmt2(toInc(book, v, priceOf(v, tier)))} · {left <= 0 ? 'Out of stock' : `${left} left`}
+                        </small>
+                      </button>
+                    )
+                  })}
+                </div>
+                <Action onClick={() => PickGroup('')}>Close</Action>
+              </div>
+            </div>
+          )}
           {!results.length && (
             <p className="py-8 text-center muted">
               {sellable.length ? 'No matching products.' : 'No products yet. Add products in Inventory to begin selling.'}

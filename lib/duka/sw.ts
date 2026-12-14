@@ -544,6 +544,21 @@ export const SW: Record<string, string> = {
   'Checking…': 'Inakagua…',
   'Open your authenticator app and enter the 6-digit code for Duka Books.': 'Fungua programu yako ya uthibitisho uweke namba ya tarakimu 6 ya Duka Books.',
   'Two-step sign-in is on for this account.': 'Kuingia kwa hatua mbili kumewashwa kwa akaunti hii.',
+  // Labels, variants, account deletion
+  'Barcode labels': 'Lebo za barcode',
+  'Label paper': 'Karatasi ya lebo',
+  'Show the price on labels': 'Onyesha bei kwenye lebo',
+  'One of each': 'Moja ya kila bidhaa',
+  'One per item in stock': 'Moja kwa kila bidhaa iliyopo',
+  'Create barcodes for them': 'Zitengenezee barcode',
+  'Barcodes created': 'Barcode zimetengenezwa',
+  Barcode: 'Barcode',
+  Labels: 'Lebo',
+  'Sizes, colours and other variants': 'Saizi, rangi na aina nyingine',
+  'First option': 'Chaguo la kwanza',
+  'Second option (optional)': 'Chaguo la pili (si lazima)',
+  'Values (comma separated)': 'Thamani (tenganisha kwa koma)',
+  'Variants created': 'Aina zimetengenezwa',
   // Home
   'Sales today': 'Mauzo ya leo',
   'Sales this month': 'Mauzo ya mwezi huu',
@@ -1048,6 +1063,10 @@ export const SW: Record<string, string> = {
 
 /** Texts with numbers or names inside: [pattern, Kiswahili with $1…]. */
 export const SW_PATTERNS: [RegExp, string][] = [
+  [/^Print (\d+) label\(s\)$/, 'Chapisha lebo $1'],
+  [/^(\d+) options · (.+)$/, 'Aina $1 · $2'],
+  [/^Create (\d*) ?variant\(s\)$/, 'Tengeneza aina $1'],
+  [/^(\d+) left$/, 'Zimebaki $1'],
   [/^Close the year to (.+)$/, 'Funga mwaka hadi $1'],
   [/^Last sale · (.+)$/, 'Mauzo ya mwisho · $1'],
   [/^Petty cash · (.+)$/, 'Petty cash · $1'],

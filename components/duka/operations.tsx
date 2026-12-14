@@ -27,6 +27,8 @@ import {
 import { controlsOf } from '@/lib/duka/insights'
 import { Expiry, Loans, Reconcile } from './finance'
 import { Stocktake } from './purchasing'
+import { Labels } from './labels'
+import { VariantMaker } from './variants'
 import { MpesaRequests } from './integrations'
 import { FixedAssets, PettyCash, RecurringExpenses } from './expenses'
 import { advanceBalances, withAdvance } from '@/lib/duka/assets'
@@ -344,7 +346,7 @@ export function Stock(p: ModuleProps) {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap gap-2">
-        {['products', 'stocktake', 'movement', 'expiry', 'vans', 'import'].map((t) => (
+        {['products', 'stocktake', 'labels', 'movement', 'expiry', 'vans', 'import'].map((t) => (
           <Action key={t} aria-pressed={tab === t} onClick={() => T(t)}>
             {t === 'movement'
               ? 'Transfer & write-off'
@@ -354,6 +356,8 @@ export function Stock(p: ModuleProps) {
                   ? 'Expiry dates'
                   : t === 'stocktake'
                     ? 'Stocktake'
+                    : t === 'labels'
+                      ? 'Barcode labels'
                   : t[0].toUpperCase() + t.slice(1)}
           </Action>
         ))}
@@ -361,6 +365,7 @@ export function Stock(p: ModuleProps) {
       {a.error}
       {tab === 'expiry' && <Expiry {...p} />}
       {tab === 'stocktake' && <Stocktake {...p} />}
+      {tab === 'labels' && <Labels {...p} />}
       {tab === 'products' && (
         <>
           <Panel title="Stock at a glance">
@@ -531,6 +536,9 @@ export function Stock(p: ModuleProps) {
                 <Action onClick={() => E(null)}>Cancel</Action>
               </div>
             </Panel>
+          )}
+          {edit && !edit.group && !edit.raw && book.items.some((i) => i.id === edit.id) && (
+            <VariantMaker {...p} item={edit} done={() => E(null)} />
           )}
           <Panel title="Stock by location">
             <DataTable head={['Product', ...book.whs.map((w) => w.name)]}>

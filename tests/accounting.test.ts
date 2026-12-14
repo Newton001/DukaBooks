@@ -19,6 +19,8 @@ import { advanceBalances, assetsOf, budgetVsActual, dueDepreciation, postDueExpe
 import { payCalc } from '@/lib/duka/engine'
 import { makeReport } from '@/lib/duka/reports'
 import { deliveryNote } from '@/lib/duka/exports'
+import { combos } from '@/lib/duka/assets'
+import { ean13Check, isEan13, newCodes } from '@/lib/duka/labels'
 import { advice } from '@/lib/duka/advice'
 import { riskChecks } from '@/lib/duka/insights'
 import { dailySummary } from '@/lib/duka/summary'
@@ -282,6 +284,28 @@ describe('payroll, year end and documents', () => {
     expect(dn.title).toBe('Delivery note DN-' + t.no)
     expect(dn.rows[0].c).toEqual([it.name, it.code || '', 4, it.unit, '[   ]'])
     expect(JSON.stringify(dn.rows)).not.toContain('99')
+  })
+})
+
+describe('barcodes and variants', () => {
+  it('EAN-13 check digits are correct', () => {
+    expect(ean13Check('400638133393')).toBe('1') // 4006381333931 is a real EAN
+    expect(isEan13('4006381333931')).toBe(true)
+    expect(isEan13('4006381333932')).toBe(false)
+  })
+  it('new in-store codes are valid, unique and skip codes already used', () => {
+    const b = blank()
+    const first = newCodes(b, 1).codes[0]
+    b.items.push({ id: 'x', name: 'X', unit: 'pc', sell: 1, reorder: 0, packs: [], code: first } as any)
+    const { codes } = newCodes(b, 3)
+    expect(codes).toHaveLength(3)
+    expect(codes.every(isEan13)).toBe(true)
+    expect(codes).not.toContain(first)
+    expect(new Set(codes).size).toBe(3)
+  })
+  it('variant combinations cover every pair', () => {
+    expect(combos([['S', 'M'], ['Red', 'Blue']])).toEqual(['S / Red', 'S / Blue', 'M / Red', 'M / Blue'])
+    expect(combos([[' 1L ', '', '2L'], []])).toEqual(['1L', '2L'])
   })
 })
 
