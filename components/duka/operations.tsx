@@ -26,6 +26,7 @@ import {
 } from '@/lib/duka/engine'
 import { controlsOf } from '@/lib/duka/insights'
 import { Expiry, Loans, Reconcile } from './finance'
+import { Stocktake } from './purchasing'
 
 export function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -340,7 +341,7 @@ export function Stock(p: ModuleProps) {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap gap-2">
-        {['products', 'movement', 'expiry', 'vans', 'import'].map((t) => (
+        {['products', 'stocktake', 'movement', 'expiry', 'vans', 'import'].map((t) => (
           <Action key={t} aria-pressed={tab === t} onClick={() => T(t)}>
             {t === 'movement'
               ? 'Transfer & write-off'
@@ -348,12 +349,15 @@ export function Stock(p: ModuleProps) {
                 ? 'Import stock'
                 : t === 'expiry'
                   ? 'Expiry dates'
+                  : t === 'stocktake'
+                    ? 'Stocktake'
                   : t[0].toUpperCase() + t.slice(1)}
           </Action>
         ))}
       </div>
       {a.error}
       {tab === 'expiry' && <Expiry {...p} />}
+      {tab === 'stocktake' && <Stocktake {...p} />}
       {tab === 'products' && (
         <>
           <Panel title="Stock at a glance">

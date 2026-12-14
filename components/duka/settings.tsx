@@ -12,6 +12,7 @@ const MODULE_NAMES: Record<string, string> = {
   sales: 'Sales',
   deni: 'Deni',
   stock: 'Inventory',
+  purchases: 'Purchases',
   contacts: 'Contacts',
   money: 'Banking',
   accounting: 'Reports',

@@ -35,12 +35,14 @@ import {
   Store,
   Sun,
   TrendingUp,
+  Truck,
   UserRound,
   Users,
   Wallet,
 } from 'lucide-react'
 import { Overview } from './dashboard'
 import { Deni } from './deni'
+import { Purchases } from './purchasing'
 import { LangSwitch } from './lang'
 import { Analytics, OwnerControls } from './insights'
 import { riskChecks } from '@/lib/duka/insights'
@@ -71,6 +73,7 @@ const modules: [string, string, string, typeof House][] = [
   ['pos', 'Point of sale', 'Point of sale', ShoppingBag],
   ['sales', 'Sales', 'Sales & invoices', ChartColumn],
   ['stock', 'Inventory', 'Inventory', Package],
+  ['purchases', 'Purchases', 'Purchases & suppliers', Truck],
   ['contacts', 'Contacts', 'Customers & suppliers', Users],
   ['deni', 'Deni', 'Customer debts (Deni)', HandCoins],
   ['money', 'Banking', 'Money movements', Landmark],
@@ -89,7 +92,7 @@ const modules: [string, string, string, typeof House][] = [
 const NAV_GROUPS: [string, string[]][] = [
   ['Overview', ['home', 'analytics', 'notes']],
   ['Sell', ['pos', 'sales', 'deni']],
-  ['Stock', ['stock', 'manufacturing']],
+  ['Stock', ['stock', 'purchases', 'manufacturing']],
   ['People', ['contacts', 'employees', 'payroll']],
   ['Money', ['money', 'accounting']],
   ['Administration', ['controls', 'settings', 'billing', 'account']],
@@ -830,6 +833,7 @@ export default function DukaApp() {
               {mod === 'stock' && <Stock {...p} />}
               {mod === 'money' && <Money {...p} />}
               {mod === 'deni' && <Deni {...p} />}
+              {mod === 'purchases' && <Purchases {...p} />}
               {mod === 'analytics' && <Analytics {...p} />}
               {mod === 'controls' && <OwnerControls {...p} />}
               {mod === 'accounting' && (

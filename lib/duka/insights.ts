@@ -178,6 +178,20 @@ export function riskChecks(b: Book, R: Replay, from: string, to: string): Risk[]
         amount: saleTotal(R, t),
         by: name(t.created_by),
       })
+    if (t.type === 'count') {
+      const value = num(R.der[t.id]?.total)
+      if (value < 0)
+        out.push({
+          kind: 'writeoff',
+          level: value <= -5000 ? 'high' : 'medium',
+          title: `Stocktake ${t.no} found stock missing`,
+          detail: `${(t.lines || []).filter((l: any) => num(l.diff) < 0).length} product(s) short`,
+          date: t.date,
+          ref: t.no,
+          amount: -value,
+          by: name(t.created_by),
+        })
+    }
     if (t.type === 'adjust') {
       const it = itemById(b, t.item)
       const value = r2(num(t.qty) * num(R.moves.find((m) => m.no === t.no)?.cost))

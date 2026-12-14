@@ -98,6 +98,8 @@ export const PFX: Record<string, string> = {
   layrefund: 'LR',
   loan: 'L',
   loanpay: 'LP',
+  preturn: 'SR',
+  count: 'SC',
 }
 export function norm(s: any): Book {
   ;[
@@ -117,6 +119,7 @@ export function norm(s: any): Book {
     'recurring',
     'recs',
     'agreements',
+    'porders',
   ].forEach((k) => {
     if (!Array.isArray(s[k])) s[k] = []
   })
@@ -428,6 +431,56 @@ export function replay(s: Book): Replay {
             })
         })
         break
+      case 'preturn': {
+        // Goods sent back to a supplier: stock leaves at average cost, the supplier is
+        // credited (or refunds) the agreed return value, and any difference is a stock loss/gain.
+        ls.forEach((l: any) => {
+          const unit = avg[l.item] || 0
+          c += l.qty * unit
+          t += l.qty * l.cost
+          moves.push({ k: 'preturn', date: tx.date, no: tx.no, item: l.item, wh: tx.wh, q: -l.qty, cost: unit, avg: unit, p: tx.supplier })
+          bump(l.item, tx.wh, -l.qty)
+          qty[l.item] -= l.qty
+        })
+        const gap = t - c
+        je(tx, 'Return to ' + tx.supplier, [
+          [pa(tx.pay, '2000'), t, 0],
+          ['1200', 0, c],
+          ...(gap > 0 ? [['5100', 0, gap]] : gap < 0 ? [['5100', -gap, 0]] : []),
+        ])
+        if (tx.pay === 'credit') {
+          cred[tx.supplier] = (cred[tx.supplier] || 0) - t
+          clear(credQ, tx.supplier, t)
+        }
+        der[tx.id] = { total: t, cogs: c }
+        break
+      }
+      case 'count': {
+        // Stocktake: each line holds the difference between counted and recorded stock.
+        let loss = 0,
+          gain = 0
+        ls.forEach((l: any) => {
+          const d = num(l.diff)
+          if (!d) return
+          if (d < 0) {
+            const unit = avg[l.item] || 0
+            loss += -d * unit
+            moves.push({ k: 'count', date: tx.date, no: tx.no, item: l.item, wh: tx.wh, q: d, cost: unit, avg: unit, p: 'stocktake' })
+            bump(l.item, tx.wh, d)
+            qty[l.item] += d
+          } else {
+            const unit = avg[l.item] || num(itemById(s, l.item)?.buy)
+            gain += d * unit
+            recv(l.item, tx.wh, d, unit)
+          }
+        })
+        je(tx, 'Stocktake adjustment', [
+          ...(loss ? [['5100', loss, 0], ['1200', 0, loss]] : []),
+          ...(gain ? [['1200', gain, 0], ['5100', 0, gain]] : []),
+        ])
+        der[tx.id] = { total: r2(gain - loss) }
+        break
+      }
       case 'adjust':
         c = tx.qty * (avg[tx.item] || 0)
         moves.push({
