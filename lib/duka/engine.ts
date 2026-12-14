@@ -116,6 +116,7 @@ export function norm(s: any): Book {
     'laybys',
     'recurring',
     'recs',
+    'agreements',
   ].forEach((k) => {
     if (!Array.isArray(s[k])) s[k] = []
   })

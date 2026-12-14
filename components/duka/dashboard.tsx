@@ -16,6 +16,7 @@ import type { ModuleProps, RecordData } from '@/lib/duka/types'
 import { addDaysStr, fmt, monthStart, num, payOpts, plNums, todayStr } from '@/lib/duka/engine'
 import { invoiceBalances } from './sales'
 import { Action, Panel } from './operations'
+import { BUSINESS_TYPES, modulesFor } from '@/lib/duka/business-types'
 
 type Period = 'today' | 'week' | 'month'
 const PERIODS: [Period, string][] = [
@@ -100,7 +101,7 @@ export function Overview(p: ModuleProps & { lowStock: boolean }) {
       <div className="kpi-grid">
         <Kpi icon={<ShoppingCart />} label={`Sales ${periodLabel}`} value={fmt(salesTotal)} />
         <Kpi icon={<FileText />} label="Expenses" value={fmt(expenses)} />
-        <Kpi icon={<Users />} label="Customers owe" value={fmt(owed)} onClick={() => p.go('contacts')} />
+        <Kpi icon={<Users />} label="Customers owe" value={fmt(owed)} onClick={() => p.go('deni')} />
         <Kpi
           icon={<Boxes />}
           label="Low stock"
@@ -110,6 +111,7 @@ export function Overview(p: ModuleProps & { lowStock: boolean }) {
         />
       </div>
 
+      {!b.items.length && !b.settings.businessType && <TypePicker {...p} />}
       {!b.items.length && (
         <Panel title="Make this workspace yours">
           <p>
@@ -370,5 +372,44 @@ function TopProducts(p: ModuleProps) {
         </div>
       ))}
     </>
+  )
+}
+
+/** First-run choice: shows only the modules this kind of business usually needs. */
+function TypePicker(p: ModuleProps) {
+  const [error, E] = useState('')
+  return (
+    <Panel title="What kind of business is this?">
+      <p className="muted">We’ll show the tools your kind of business needs and hide the rest. Change it any time in Settings.</p>
+      {error && (
+        <p role="alert" className="notice error">
+          {error}
+        </p>
+      )}
+      <div className="type-grid">
+        {BUSINESS_TYPES.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            className="type-card"
+            disabled={p.busy}
+            onClick={async () => {
+              E('')
+              try {
+                await p.mutate((b) => {
+                  b.settings.businessType = t.id
+                  b.settings.modules = modulesFor(t.id)
+                }, t.name + ' set up')
+              } catch (e) {
+                E(e instanceof Error ? e.message : 'Could not save.')
+              }
+            }}
+          >
+            <strong>{t.name}</strong>
+            <small className="muted">{t.blurb}</small>
+          </button>
+        ))}
+      </div>
+    </Panel>
   )
 }

@@ -371,3 +371,11 @@ table.data th,table.data td{padding:10px 14px}
 .bar-label{font-size:11px;color:var(--quiet);text-align:center;height:14px;line-height:14px;white-space:nowrap;overflow:visible}
 .badge.risk-high{background:#fbe3e0;color:var(--danger)}
 .dark .badge.risk-high{background:#4a1f1b;color:var(--danger)}
+
+.nav-group{display:flex;flex-direction:column;gap:2px}
+.nav-group+.nav-group{margin-top:8px}
+.sidebar nav .nav-group-head{justify-content:space-between;padding:6px 14px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--quiet)}
+.sidebar nav .nav-group-head svg{color:var(--quiet);transition:transform .15s}
+.type-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.type-card{display:flex;flex-direction:column;gap:4px;text-align:left;border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--surface)}
+.type-card:hover{border-color:var(--brand);background:var(--soft-2)}

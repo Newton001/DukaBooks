@@ -4,20 +4,24 @@ import { Book, ModuleProps, RecordData } from '@/lib/duka/types'
 import { accounts, blank, sample, S, uid } from '@/lib/duka/engine'
 import { Action, DataTable, downloadText, Field, Grid, Input, Panel, Select } from './operations'
 import { previewBackup } from '@/lib/duka/imports'
+import { ALL_MODULES, BUSINESS_TYPES, modulesFor } from '@/lib/duka/business-types'
 
-const modules = [
-  'home',
-  'pos',
-  'sales',
-  'stock',
-  'money',
-  'accounting',
-  'contacts',
-  'employees',
-  'payroll',
-  'manufacturing',
-  'notes',
-]
+const MODULE_NAMES: Record<string, string> = {
+  home: 'Home',
+  pos: 'Point of sale',
+  sales: 'Sales',
+  deni: 'Deni',
+  stock: 'Inventory',
+  contacts: 'Contacts',
+  money: 'Banking',
+  accounting: 'Reports',
+  analytics: 'Analytics',
+  controls: 'Owner controls',
+  employees: 'Employees',
+  payroll: 'Payroll',
+  manufacturing: 'Manufacturing',
+  notes: 'Notes',
+}
 export function Settings(p: ModuleProps) {
   const [form, F] = useState<RecordData>(() => ({ ...S(p.book), shop: p.book.shop }))
   const [error, Err] = useState('')
@@ -234,15 +238,26 @@ export function Settings(p: ModuleProps) {
       </Panel>
       <Panel title="Visible modules">
         <p className="text-sm opacity-60">Hiding a module does not remove its records.</p>
+        <Grid>
+          <Select
+            label="Business type"
+            value={form.businessType || ''}
+            options={[['', 'Not chosen'], ...BUSINESS_TYPES.map((t) => [t.id, t.name])]}
+            onChange={(e: any) =>
+              F({ ...form, businessType: e.target.value, ...(e.target.value ? { modules: modulesFor(e.target.value) } : {}) })
+            }
+          />
+        </Grid>
+        <p className="text-sm opacity-60">Choosing a type switches on the modules it usually needs. You can still adjust them below.</p>
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-          {modules.map((m) => (
+          {ALL_MODULES.map((m) => (
             <label key={m} className="flex items-center gap-2">
               <input
                 type="checkbox"
                 checked={form.modules?.[m] !== false}
                 onChange={(e) => F({ ...form, modules: { ...form.modules, [m]: e.target.checked } })}
               />
-              {m[0].toUpperCase() + m.slice(1)}
+              {MODULE_NAMES[m] || m}
             </label>
           ))}
         </div>

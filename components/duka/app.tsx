@@ -17,6 +17,7 @@ import {
   CreditCard,
   Ellipsis,
   Factory,
+  HandCoins,
   House,
   Landmark,
   LogOut,
@@ -39,6 +40,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import { Overview } from './dashboard'
+import { Deni } from './deni'
 import { LangSwitch } from './lang'
 import { Analytics, OwnerControls } from './insights'
 import { riskChecks } from '@/lib/duka/insights'
@@ -70,6 +72,7 @@ const modules: [string, string, string, typeof House][] = [
   ['sales', 'Sales', 'Sales & invoices', ChartColumn],
   ['stock', 'Inventory', 'Inventory', Package],
   ['contacts', 'Contacts', 'Customers & suppliers', Users],
+  ['deni', 'Deni', 'Customer debts (Deni)', HandCoins],
   ['money', 'Banking', 'Money movements', Landmark],
   ['accounting', 'Reports', 'Accounting & reports', ChartPie],
   ['analytics', 'Analytics', 'Business analytics', TrendingUp],
@@ -81,6 +84,15 @@ const modules: [string, string, string, typeof House][] = [
   ['settings', 'Settings', 'Business settings', SettingsIcon],
   ['billing', 'Billing', 'Billing', CreditCard],
   ['account', 'Your account', 'Your account', CircleUser],
+]
+// Sidebar groups; a module the owner hides in Settings drops out, and empty groups disappear.
+const NAV_GROUPS: [string, string[]][] = [
+  ['Overview', ['home', 'analytics', 'notes']],
+  ['Sell', ['pos', 'sales', 'deni']],
+  ['Stock', ['stock', 'manufacturing']],
+  ['People', ['contacts', 'employees', 'payroll']],
+  ['Money', ['money', 'accounting']],
+  ['Administration', ['controls', 'settings', 'billing', 'account']],
 ]
 const initials = (s: string) =>
   s
@@ -106,6 +118,7 @@ export default function DukaApp() {
     [businessId, BusinessId] = useState(''),
     [invite, Invite] = useState(''),
     [online, Online] = useState(true),
+    [closed, Closed] = useState<string[]>([]),
     [pending, Pending] = useState(false)
   const [entitlements, SetEntitlements] = useState<Entitlements | null>(null),
     [planUsage, SetPlanUsage] = useState<{ monthly_sales: number; users: number } | null>(null),
@@ -434,6 +447,18 @@ export default function DukaApp() {
       LoggingOut(false)
     }
   }
+  useEffect(() => {
+    try {
+      Closed(JSON.parse(localStorage.getItem('duka-nav-closed') || '[]'))
+    } catch {}
+  }, [])
+  function toggleGroup(g: string) {
+    const next = closed.includes(g) ? closed.filter((x) => x !== g) : [...closed, g]
+    Closed(next)
+    try {
+      localStorage.setItem('duka-nav-closed', JSON.stringify(next))
+    } catch {}
+  }
   function go(m: string) {
     M(m)
     Menu(false)
@@ -638,12 +663,31 @@ export default function DukaApp() {
           <Plus size={14} aria-hidden /> New business
         </button>
         <nav>
-          {visible.map(([id, label, , Icon]) => (
-            <button key={id} onClick={() => go(id)} className={mod === id ? 'active' : ''}>
-              <Icon size={21} aria-hidden />
-              {label}
-            </button>
-          ))}
+          {NAV_GROUPS.map(([group, ids]) => {
+            const items = visible.filter(([id]) => ids.includes(id))
+            if (!items.length) return null
+            const shut = closed.includes(group) && !items.some(([id]) => id === mod)
+            return (
+              <div key={group} className="nav-group">
+                <button
+                  type="button"
+                  className="nav-group-head"
+                  aria-expanded={!shut}
+                  onClick={() => toggleGroup(group)}
+                >
+                  {group}
+                  <ChevronDown size={15} aria-hidden className={shut ? '-rotate-90' : ''} />
+                </button>
+                {!shut &&
+                  items.map(([id, label, , Icon]) => (
+                    <button key={id} onClick={() => go(id)} className={mod === id ? 'active' : ''}>
+                      <Icon size={21} aria-hidden />
+                      {label}
+                    </button>
+                  ))}
+              </div>
+            )
+          })}
         </nav>
         <div className="sidebar-foot">
           {entitlements && (
@@ -785,6 +829,7 @@ export default function DukaApp() {
               {mod === 'sales' && <Sales {...p} />}
               {mod === 'stock' && <Stock {...p} />}
               {mod === 'money' && <Money {...p} />}
+              {mod === 'deni' && <Deni {...p} />}
               {mod === 'analytics' && <Analytics {...p} />}
               {mod === 'controls' && <OwnerControls {...p} />}
               {mod === 'accounting' && (
