@@ -109,6 +109,17 @@ export const SW: Record<string, string> = {
   'Every sale has a story.': 'Kila mauzo yana hadithi yake.',
   'Your data stays yours': 'Data yako ni yako',
 
+  Offline: 'Hakuna mtandao',
+  'Not synced yet': 'Bado haijasawazishwa',
+  'Saved on this device. It will sync when you are back online.': 'Imehifadhiwa kwenye kifaa hiki. Itasawazishwa mtandao ukirudi.',
+  'You are offline. Showing the copy of your books saved on this device.': 'Hakuna mtandao. Unaona nakala ya vitabu iliyohifadhiwa kwenye kifaa hiki.',
+  'Back online: changes made offline are synced.': 'Mtandao umerudi: mabadiliko yaliyofanywa bila mtandao yamesawazishwa.',
+  'You are offline. You can keep selling; sales are kept on this device and sent when you are back online.': 'Hakuna mtandao. Endelea kuuza; mauzo yanahifadhiwa kwenye kifaa hiki na kutumwa mtandao ukirudi.',
+  'No internet: sale saved on this device. It will be sent automatically when you are back online.': 'Hakuna mtandao: mauzo yamehifadhiwa kwenye kifaa hiki. Yatatumwa yenyewe mtandao ukirudi.',
+  'These sales were made without internet. They are sent automatically when the connection returns.': 'Mauzo haya yalifanywa bila mtandao. Yatatumwa yenyewe mtandao ukirudi.',
+  'You are offline. Stock shown is from your last connection.': 'Hakuna mtandao. Bidhaa zinazoonyeshwa ni za mara ya mwisho ulipokuwa mtandaoni.',
+  Waiting: 'Inasubiri',
+  Retry: 'Jaribu tena',
   // Home
   'Sales today': 'Mauzo ya leo',
   'Sales this month': 'Mauzo ya mwezi huu',
@@ -613,6 +624,9 @@ export const SW: Record<string, string> = {
 
 /** Texts with numbers or names inside: [pattern, Kiswahili with $1…]. */
 export const SW_PATTERNS: [RegExp, string][] = [
+  [/^Waiting to send · (\d+)$/, 'Yanasubiri kutumwa · $1'],
+  [/^Back online: (\d+) offline sale\(s\) sent\.$/, 'Mtandao umerudi: mauzo $1 ya nje ya mtandao yametumwa.'],
+  [/^(.+) · on this device, will sync when online$/, '$1 · kwenye kifaa hiki, itasawazishwa mtandao ukirudi'],
   [/^(\d+) items?$/, 'Bidhaa $1'],
   [/^([\d.,-]+) (\S+) left$/, 'Zimebaki $1 $2'],
   [/^My sales today · (.+)$/, 'Mauzo yangu leo · $1'],

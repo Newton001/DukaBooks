@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { BusinessAccess, tenantRequest } from '@/lib/duka/tenant-client'
+import { isOffline, readQueue, writeQueue, type QueuedSale } from '@/lib/duka/offline'
 import { Action, DataTable, Grid, Input, Panel, Select } from './operations'
 import { BusinessClosure } from './business-closure'
 
@@ -366,10 +367,75 @@ function BusinessToolsView({ business, onChanged }: { business: BusinessAccess; 
   )
 }
 
-export function Cashier(props: { business: BusinessAccess }) {
+export function Cashier(props: { business: BusinessAccess; userId: string }) {
   return <CashierView key={props.business.id + ':' + props.business.role} {...props} />
 }
-function CashierView({ business }: { business: BusinessAccess }) {
+type Queued = QueuedSale & { error?: string }
+function CashierView({ business, userId }: { business: BusinessAccess; userId: string }) {
+  const catalogKey = `duka-catalog:${userId}:${business.id}`
+  const [queue, setQueue] = useState<Queued[]>(() => (typeof window === 'undefined' ? [] : readQueue(userId, business.id)))
+  const flushing = useRef(false)
+  function saveQueue(q: Queued[]) {
+    writeQueue(userId, business.id, q)
+    setQueue(q)
+  }
+  function remember(data: Catalog) {
+    try {
+      localStorage.setItem(catalogKey, JSON.stringify(data))
+    } catch {}
+  }
+  function remembered(): Catalog | null {
+    try {
+      return JSON.parse(localStorage.getItem(catalogKey) || 'null')
+    } catch {
+      return null
+    }
+  }
+  /** Sends queued offline sales in order. Each keeps its request id, so a retry never doubles a sale. */
+  async function flush() {
+    if (flushing.current || !navigator.onLine) return
+    let q = readQueue(userId, business.id) as Queued[]
+    if (!q.some((x) => !x.error)) return
+    flushing.current = true
+    let sent = 0
+    try {
+      for (const sale of q) {
+        if (sale.error) continue
+        try {
+          await tenantRequest('sale', business.id, {
+            lines: sale.lines,
+            wh: sale.wh,
+            pay: sale.pay,
+            requestId: sale.requestId,
+          })
+          q = q.filter((x) => x.requestId !== sale.requestId)
+          sent++
+        } catch (e) {
+          if (isOffline(e)) break
+          q = q.map((x) => (x.requestId === sale.requestId ? { ...x, error: message(e) } : x))
+        }
+        saveQueue(q)
+      }
+    } finally {
+      flushing.current = false
+    }
+    if (sent) {
+      setNotice(`Back online: ${sent} offline sale(s) sent.`)
+      void refresh()
+    }
+  }
+  const flushRef = useRef(flush)
+  flushRef.current = flush
+  useEffect(() => {
+    const up = () => void flushRef.current()
+    window.addEventListener('online', up)
+    const timer = setInterval(up, 30000)
+    up()
+    return () => {
+      window.removeEventListener('online', up)
+      clearInterval(timer)
+    }
+  }, [])
   const [catalog, setCatalog] = useState<Catalog | null>(null),
     [wh, setWh] = useState(''),
     [query, setQuery] = useState(''),
@@ -396,13 +462,20 @@ function CashierView({ business }: { business: BusinessAccess }) {
     tenantRequest('cashier', business.id)
       .then((data) => {
         if (epoch.current === version) {
+          remember(data)
           setCatalog(data)
           setWh(data.locations?.[0]?.id || '')
           if (data.rules?.pay?.length && !data.rules.pay.includes('cash')) setPay(data.rules.pay[0])
         }
       })
       .catch((e) => {
-        if (epoch.current === version) setError(message(e))
+        if (epoch.current !== version) return
+        const saved = isOffline(e) ? remembered() : null
+        if (saved) {
+          setCatalog(saved)
+          setWh(saved.locations?.[0]?.id || '')
+          setNotice('You are offline. You can keep selling; sales are kept on this device and sent when you are back online.')
+        } else setError(message(e))
       })
       .finally(() => {
         if (epoch.current === version) setLoading(false)
@@ -418,13 +491,17 @@ function CashierView({ business }: { business: BusinessAccess }) {
     try {
       const data = await tenantRequest('cashier', business.id, location ? { wh: location } : {})
       if (epoch.current === version) {
+        remember(data)
         setCatalog(data)
         setWh(location || data.locations?.[0]?.id || '')
       }
     } catch (e) {
       if (epoch.current === version) {
-        setCatalog(null)
-        setError(message(e))
+        if (isOffline(e) && catalog) setNotice('You are offline. Stock shown is from your last connection.')
+        else {
+          setCatalog(null)
+          setError(message(e))
+        }
       }
     } finally {
       if (epoch.current === version) setLoading(false)
@@ -443,7 +520,9 @@ function CashierView({ business }: { business: BusinessAccess }) {
         : [...lines, { item: product.id, qty: 1 }],
     )
   }
-  const products = catalog?.products || [],
+  const queuedQty: Record<string, number> = {}
+  for (const sale of queue) if (!sale.error && sale.wh === wh) for (const l of sale.lines) queuedQty[l.item] = (queuedQty[l.item] || 0) + l.qty
+  const products = (catalog?.products || []).map((p) => (queuedQty[p.id] ? { ...p, stock: p.stock - queuedQty[p.id] } : p)),
     total = lines.reduce((sum, l) => sum + l.qty * (products.find((p) => p.id === l.item)?.price || 0), 0),
     disabled = busy || loading
   async function submit() {
@@ -459,11 +538,30 @@ function CashierView({ business }: { business: BusinessAccess }) {
       if (lines.some((l) => !products.some((p) => p.id === l.item)))
         throw Error('A cart product is no longer available. Refresh the catalog.')
       requestId.current ||= crypto.randomUUID()
-      await tenantRequest('sale', business.id, { lines, wh, pay, requestId: requestId.current })
-      setLines([])
-      requestId.current = null
-      setNotice('Sale saved.')
-      await refresh()
+      const rules = catalog?.rules
+      if (rules?.max && total > rules.max) throw Error(`Sales above ${money(rules.max)} need the owner. Ask them to ring this one up.`)
+      for (const l of lines) {
+        const p = products.find((x) => x.id === l.item)
+        if (p && l.qty > p.stock) throw Error(`Only ${p.stock} ${p.unit} of ${p.name} left.`)
+      }
+      const queueSale = () => {
+        saveQueue([...readQueue(userId, business.id), { requestId: requestId.current!, lines, wh, pay, at: Date.now(), total }])
+        setLines([])
+        requestId.current = null
+        setNotice('No internet: sale saved on this device. It will be sent automatically when you are back online.')
+      }
+      if (!navigator.onLine) queueSale()
+      else
+        try {
+          await tenantRequest('sale', business.id, { lines, wh, pay, requestId: requestId.current })
+          setLines([])
+          requestId.current = null
+          setNotice('Sale saved.')
+          await refresh()
+        } catch (e) {
+          if (!isOffline(e)) throw e
+          queueSale()
+        }
     } catch (e) {
       setError(message(e))
     } finally {
@@ -605,6 +703,45 @@ function CashierView({ business }: { business: BusinessAccess }) {
           )}
         </Panel>
       </div>
+      {queue.length > 0 && (
+        <Panel title={`Waiting to send · ${queue.length}`}>
+          <p className="text-sm muted">
+            These sales were made without internet. They are sent automatically when the connection returns.
+          </p>
+          <DataTable head={['Time', 'Payment', 'Total', 'Status', '']}>
+            {queue.map((sale) => (
+              <tr key={sale.requestId}>
+                <td className={cell}>{new Date(sale.at).toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit' })}</td>
+                <td className={cell}>{sale.pay === 'mpesa' ? 'M-Pesa' : 'Cash'}</td>
+                <td className={cell}>{money(sale.total)}</td>
+                <td className={cell + (sale.error ? ' text-[var(--danger)]' : '')}>{sale.error || 'Waiting'}</td>
+                <td className={cell}>
+                  {sale.error && (
+                    <span className="flex gap-2">
+                      <Action
+                        onClick={() => {
+                          saveQueue(queue.map((x) => (x.requestId === sale.requestId ? { ...x, error: undefined } : x)))
+                          setTimeout(() => void flushRef.current(), 0)
+                        }}
+                      >
+                        Retry
+                      </Action>
+                      <Action
+                        onClick={() => {
+                          if (window.confirm('Remove this sale? It was not recorded in the books.'))
+                            saveQueue(queue.filter((x) => x.requestId !== sale.requestId))
+                        }}
+                      >
+                        Remove
+                      </Action>
+                    </span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </DataTable>
+        </Panel>
+      )}
       <Panel title={`My sales today${catalog?.day ? ' · ' + catalog.day : ''}`}>
         <DataTable head={['Reference', 'Date', 'Total']}>
           {(catalog?.sales || []).map((sale) => (

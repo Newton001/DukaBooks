@@ -4,6 +4,7 @@ import { User, Session, AuthChangeEvent } from '@supabase/supabase-js'
 import { getSupabaseBrowserClient } from '@/lib/supabase/client'
 import { Book, ModuleProps } from '@/lib/duka/types'
 import { loadBook, saveBook, SavedBook } from '@/lib/duka/store'
+import { clearCache, isOffline, readCache, rebase, writeCache } from '@/lib/duka/offline'
 import { replay, todayStr, num, fmt, addDaysStr } from '@/lib/duka/engine'
 import {
   Bell,
@@ -12,6 +13,7 @@ import {
   ChevronDown,
   CircleUser,
   CloudCheck,
+  CloudOff,
   CreditCard,
   Ellipsis,
   Factory,
@@ -102,21 +104,29 @@ export default function DukaApp() {
     [loggingOut, LoggingOut] = useState(false),
     [businesses, Businesses] = useState<BusinessAccess[]>([]),
     [businessId, BusinessId] = useState(''),
-    [invite, Invite] = useState('')
+    [invite, Invite] = useState(''),
+    [online, Online] = useState(true),
+    [pending, Pending] = useState(false)
   const [entitlements, SetEntitlements] = useState<Entitlements | null>(null),
     [planUsage, SetPlanUsage] = useState<{ monthly_sales: number; users: number } | null>(null),
     [planError, SetPlanError] = useState('')
   const business = businesses.find((b) => b.id === businessId)
   const current = useRef<SavedBook | null>(null),
     owner = useRef<string | null>(null),
-    saving = useRef(false)
+    saving = useRef(false),
+    // `base` is the last copy the server confirmed; `current` may hold offline changes on top of it.
+    base = useRef<SavedBook | null>(null),
+    pendingRef = useRef(false)
   const c = getSupabaseBrowserClient()
   useEffect(() => {
     let alive = true
     if (new URLSearchParams(location.search).get('auth') === 'recovery') Recovery(true)
-    c.auth.getUser().then(({ data }: { data: { user: User | null } }) => {
+    c.auth.getUser().then(async ({ data, error }: { data: { user: User | null }; error: any }) => {
+      // Offline, the server cannot confirm the user: fall back to the session saved on this device.
+      let u = data.user
+      if (!u && error && !navigator.onLine) u = (await c.auth.getSession()).data.session?.user || null
       if (alive) {
-        U(data.user)
+        U(u)
         Ready(true)
       }
     })
@@ -127,6 +137,9 @@ export default function DukaApp() {
       Ready(true)
     })
     Dark(localStorage.getItem('duka-theme') === 'dark')
+    // The service worker lets the app open offline. Production only: it would cache dev builds.
+    if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production')
+      navigator.serviceWorker.register('/sw.js').catch(() => undefined)
     return () => {
       alive = false
       data.subscription.unsubscribe()
@@ -139,11 +152,24 @@ export default function DukaApp() {
   async function listBusinesses() {
     try {
       const r = await tenantRequest('businesses')
+      try {
+        localStorage.setItem('duka-biz:' + user?.id, JSON.stringify(r.businesses))
+      } catch {}
       Businesses(r.businesses)
       BusinessId((id) =>
         r.businesses.some((b: BusinessAccess) => b.id === id) ? id : r.businesses[0]?.id || '',
       )
     } catch (e) {
+      if (isOffline(e)) {
+        // Keep working with the businesses this device already knows.
+        let known: BusinessAccess[] = []
+        try {
+          known = JSON.parse(localStorage.getItem('duka-biz:' + user?.id) || '[]')
+        } catch {}
+        Businesses((list) => (list.length ? list : known))
+        BusinessId((id) => id || known[0]?.id || '')
+        return
+      }
       current.current = null
       Saved(null)
       Businesses([])
@@ -183,7 +209,8 @@ export default function DukaApp() {
           SetPlanUsage(r.usage)
           SetPlanError('')
         }
-      } catch {
+      } catch (e) {
+        if (isOffline(e)) return
         if (alive) {
           SetEntitlements(null)
           SetPlanUsage(null)
@@ -205,20 +232,122 @@ export default function DukaApp() {
     E('')
     B(true)
     const scope = user.id + ':' + business.id
+    const cached = await readCache(scope)
     try {
       const next = await loadBook(business.id)
-      if (owner.current === scope) {
-        current.current = next
-        Saved(next)
+      if (owner.current !== scope) return
+      if (cached?.pending) {
+        // Offline changes from an earlier visit: start from them and sync.
+        base.current = cached.base
+        current.current = { book: cached.local, revision: cached.base.revision }
+        pendingRef.current = true
+        Pending(true)
+        Saved(current.current)
+        B(false)
+        await sync()
+        return
       }
+      base.current = next
+      current.current = next
+      pendingRef.current = false
+      Pending(false)
+      Saved(next)
+      void writeCache(scope, { base: next, local: next.book, pending: false, savedAt: Date.now() })
     } catch (e) {
+      if (isOffline(e) && cached && owner.current === scope) {
+        base.current = cached.base
+        current.current = { book: cached.local, revision: cached.base.revision }
+        pendingRef.current = cached.pending
+        Pending(cached.pending)
+        Saved(current.current)
+        Status('You are offline. Showing the copy of your books saved on this device.')
+        return
+      }
       current.current = null
       Saved(null)
-      E(e instanceof Error ? e.message : 'Could not load books.')
+      E(
+        isOffline(e)
+          ? 'You are offline and these books have not been opened on this device yet. Connect once to keep a copy here.'
+          : e instanceof Error
+            ? e.message
+            : 'Could not load books.',
+      )
     } finally {
       B(false)
     }
   }
+  function keepLocal(book: Book) {
+    const scope = owner.current
+    if (!scope || !base.current) return
+    current.current = { book, revision: base.current.revision }
+    pendingRef.current = true
+    Pending(true)
+    Saved(current.current)
+    void writeCache(scope, { base: base.current, local: book, pending: true, savedAt: Date.now() })
+  }
+  async function sync() {
+    const id = business?.id,
+      scope = owner.current
+    if (!id || !scope || !pendingRef.current || saving.current || !current.current || !base.current) return
+    if (!navigator.onLine) return
+    saving.current = true
+    B(true)
+    try {
+      const local = current.current.book
+      let next: SavedBook,
+        conflicts = 0
+      try {
+        next = await saveBook(id, local, base.current.revision)
+      } catch (e) {
+        if (isOffline(e)) return
+        if ((e as any)?.status !== 409) throw e
+        // Another device saved while this one was offline: merge onto the newer copy.
+        const server = await loadBook(id)
+        const merged = rebase(server.book, base.current.book, local)
+        conflicts = merged.conflicts
+        next = await saveBook(id, merged.book, server.revision)
+      }
+      if (owner.current !== scope) return
+      base.current = next
+      current.current = next
+      pendingRef.current = false
+      Pending(false)
+      Saved(next)
+      void writeCache(scope, { base: next, local: next.book, pending: false, savedAt: Date.now() })
+      Status(
+        conflicts
+          ? `Back online: changes synced. ${conflicts} record(s) were also changed on another device; that device’s version was kept.`
+          : 'Back online: changes made offline are synced.',
+      )
+    } catch (e) {
+      E(
+        'Could not sync the changes made offline: ' +
+          (e instanceof Error ? e.message : 'unknown error') +
+          ' They are still kept on this device.',
+      )
+    } finally {
+      saving.current = false
+      B(false)
+    }
+  }
+  const syncRef = useRef(sync)
+  syncRef.current = sync
+  useEffect(() => {
+    const up = () => {
+      Online(true)
+      void syncRef.current()
+    }
+    const down = () => Online(false)
+    Online(navigator.onLine)
+    window.addEventListener('online', up)
+    window.addEventListener('offline', down)
+    const timer = setInterval(() => pendingRef.current && void syncRef.current(), 30000)
+    return () => {
+      window.removeEventListener('online', up)
+      window.removeEventListener('offline', down)
+      clearInterval(timer)
+    }
+  }, [])
   useEffect(() => {
     owner.current = user && business ? user.id + ':' + business.id : null
     current.current = null
@@ -235,12 +364,27 @@ export default function DukaApp() {
     B(true)
     E('')
     const scope = user.id + ':' + id
+    let offline = pendingRef.current || !navigator.onLine
     try {
-      const next = await saveBook(id, book, current.current.revision)
-      if (owner.current !== scope) throw Error('Account changed while saving.')
-      current.current = next
-      Saved(next)
-      Status('Saved to your private books')
+      if (!offline) {
+        try {
+          const next = await saveBook(id, book, current.current.revision)
+          if (owner.current !== scope) throw Error('Account changed while saving.')
+          base.current = next
+          current.current = next
+          Saved(next)
+          void writeCache(scope, { base: next, local: next.book, pending: false, savedAt: Date.now() })
+          Status('Saved to your private books')
+        } catch (e) {
+          if (!isOffline(e)) throw e
+          offline = true
+        }
+      }
+      if (offline) {
+        if (owner.current !== scope) throw Error('Account changed while saving.')
+        keepLocal(book)
+        Status('Saved on this device. It will sync when you are back online.')
+      }
     } catch (e) {
       E(e instanceof Error ? e.message : 'Could not save.')
       throw e
@@ -248,21 +392,33 @@ export default function DukaApp() {
       saving.current = false
       B(false)
     }
+    if (offline && navigator.onLine) void sync()
   }
   async function mutate(change: (b: Book) => void, message?: string) {
     if (!current.current) throw Error('Books are still loading.')
     const draft = structuredClone(current.current.book)
     change(draft)
     await replace(draft)
-    Status(message || 'Saved')
+    Status(pendingRef.current ? (message || 'Saved') + ' · on this device, will sync when online' : message || 'Saved')
   }
   async function logout() {
     if (saving.current || busy || loggingOut) return
+    if (
+      pendingRef.current &&
+      !window.confirm(
+        'Some changes on this device have not synced yet. Logging out now deletes them. Connect to the internet first to keep them. Log out anyway?',
+      )
+    )
+      return
     LoggingOut(true)
     E('')
     try {
       const { error } = await c.auth.signOut()
       if (error) throw error
+      await clearCache()
+      pendingRef.current = false
+      Pending(false)
+      base.current = null
       owner.current = null
       current.current = null
       Saved(null)
@@ -384,7 +540,7 @@ export default function DukaApp() {
           </p>
         )}
         {business ? (
-          <Cashier key={user.id + business.id} business={business} />
+          <Cashier key={user.id + business.id} business={business} userId={user.id} />
         ) : (
           <Panel title="Your businesses">
             <p>Select or create a business to continue.</p>
@@ -509,9 +665,15 @@ export default function DukaApp() {
           </button>
           {p ? <GlobalSearch p={p} /> : <div className="flex-1" />}
           <div className="topbar-right">
-            <span className={'sync-pill ' + (busy ? 'busy' : '')}>
-              {busy ? <RefreshCw size={17} className="spin" aria-hidden /> : <CloudCheck size={17} aria-hidden />}
-              {busy ? 'Syncing' : 'Synced'}
+            <span className={'sync-pill ' + (busy ? 'busy' : !online || pending ? 'offline' : '')} role="status">
+              {busy ? (
+                <RefreshCw size={17} className="spin" aria-hidden />
+              ) : !online || pending ? (
+                <CloudOff size={17} aria-hidden />
+              ) : (
+                <CloudCheck size={17} aria-hidden />
+              )}
+              {busy ? 'Syncing' : !online ? 'Offline' : pending ? 'Not synced yet' : 'Synced'}
             </span>
             <LangSwitch />
             <button className="icon-btn theme-btn" aria-label="Toggle light or dark theme" onClick={() => Dark(!dark)}>

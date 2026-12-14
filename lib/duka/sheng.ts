@@ -17,6 +17,8 @@ export const SHENG: Record<string, string> = {
   'Logging out…': 'Unasepa…',
   'Sign out': 'Sepa',
   Synced: 'Iko poa',
+  Offline: 'Hakuna net',
+  'Not synced yet': 'Bado haija-sync',
   Syncing: 'Inasync',
   'You are all caught up.': 'Uko fiti, hakuna kitu mpya.',
   Search: 'Saka',
