@@ -10,6 +10,8 @@ import { exportPDF, printReport } from '@/lib/duka/exports'
 import { getLang } from '@/lib/duka/i18n'
 import { Kpi } from './dashboard'
 import { Action, DataTable, Grid, Input, Panel, Select } from './operations'
+import { useIntegrations } from './integrations'
+import { tenantRequest } from '@/lib/duka/tenant-client'
 
 const td = 'border-b p-3 tabular-nums'
 const STATUS: Record<Debtor['status'], [string, string]> = {
@@ -92,6 +94,7 @@ export function Deni(p: ModuleProps) {
                 ))}
               </div>
               <Input label="Search customers" value={q} onChange={(e: any) => Q(e.target.value)} />
+              <BulkRemind {...p} list={list.filter((d) => d.overdue > 0 && intlPhone(d.phone))} />
             </div>
             {shown.length ? (
               <DataTable head={['Customer', 'Outstanding', 'Overdue', 'Last payment', 'Status', '']}>
@@ -183,6 +186,9 @@ function DebtorView(p: ModuleProps & { d: Debtor; back: () => void }) {
   const phone = intlPhone(d.phone)
   const msg = reminderText(p.book, d, getLang())
   const plans = (p.book.agreements || []).filter((x: any) => x.customer === d.name)
+  const conn = useIntegrations(p.businessId)
+  const [smsBusy, SmsBusy] = useState(false)
+  const [smsNote, SmsNote] = useState('')
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
@@ -220,9 +226,29 @@ function DebtorView(p: ModuleProps & { d: Debtor; back: () => void }) {
           ) : (
             <p className="text-sm muted">Add a phone number to this customer in Contacts to send reminders.</p>
           )}
+          {phone && conn.sms !== 'off' && (
+            <Action
+              disabled={smsBusy}
+              onClick={async () => {
+                SmsBusy(true)
+                SmsNote('')
+                try {
+                  const r = await tenantRequest('sms', p.businessId, { to: [phone], message: msg, kind: 'reminder' })
+                  SmsNote(r.sent ? (r.sandbox ? 'Reminder sent to the SMS simulator.' : 'Reminder sent by SMS.') : 'Not delivered: ' + (r.failed?.[0] || ''))
+                } catch (e) {
+                  SmsNote(e instanceof Error ? e.message : 'SMS failed.')
+                } finally {
+                  SmsBusy(false)
+                }
+              }}
+            >
+              Send SMS now
+            </Action>
+          )}
           <Action onClick={() => printReport(p.book, rep)}>Print statement</Action>
           <Action onClick={() => exportPDF(p.book, rep)}>Download statement (PDF)</Action>
         </div>
+        {smsNote && <p className="notice">{smsNote}</p>}
         <details>
           <summary className="cursor-pointer text-sm muted">Reminder message</summary>
           <p className="mt-2 rounded-lg border p-3 text-sm" data-no-translate>
@@ -421,5 +447,41 @@ function Plans(p: ModuleProps & { plans: RecordData[] }) {
         })}
       </DataTable>
     </Panel>
+  )
+}
+
+/** One SMS per overdue customer with a phone number, each with their own balance. */
+function BulkRemind(p: ModuleProps & { list: Debtor[] }) {
+  const conn = useIntegrations(p.businessId)
+  const [busy, B] = useState(false)
+  const [note, N] = useState('')
+  if (conn.sms === 'off' || !p.list.length) return null
+  return (
+    <div className="space-y-1">
+      <Action
+        disabled={busy}
+        onClick={async () => {
+          if (!window.confirm(`Send an SMS reminder to ${p.list.length} overdue customer(s)?`)) return
+          B(true)
+          N('')
+          let sent = 0,
+            failed = 0
+          for (const d of p.list) {
+            try {
+              const r = await tenantRequest('sms', p.businessId, { to: [intlPhone(d.phone)], message: reminderText(p.book, d, getLang()), kind: 'reminder' })
+              sent += r.sent
+              failed += r.failed?.length || 0
+            } catch {
+              failed++
+            }
+          }
+          N(`${sent} reminder(s) sent${failed ? `, ${failed} failed` : ''}.`)
+          B(false)
+        }}
+      >
+        {busy ? 'Sending…' : `SMS all overdue (${p.list.length})`}
+      </Action>
+      {note && <small className="block">{note}</small>}
+    </div>
   )
 }

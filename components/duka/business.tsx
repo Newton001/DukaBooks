@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { BusinessAccess, tenantRequest } from '@/lib/duka/tenant-client'
 import { isOffline, readQueue, writeQueue, type QueuedSale } from '@/lib/duka/offline'
+import { StkBox, useIntegrations, useStk } from './integrations'
 import { Action, DataTable, Grid, Input, Panel, Select } from './operations'
 import { BusinessClosure } from './business-closure'
 
@@ -373,6 +374,11 @@ export function Cashier(props: { business: BusinessAccess; userId: string }) {
 type Queued = QueuedSale & { error?: string }
 function CashierView({ business, userId }: { business: BusinessAccess; userId: string }) {
   const catalogKey = `duka-catalog:${userId}:${business.id}`
+  const conn = useIntegrations(business.id)
+  const stkApi = useStk(business.id)
+  const [mpesaNo, MpesaNo] = useState('')
+  const [manualMpesa, ManualMpesa] = useState(false)
+  const stkLive = conn.mpesa !== 'off' && !manualMpesa
   const [queue, setQueue] = useState<Queued[]>(() => (typeof window === 'undefined' ? [] : readQueue(userId, business.id)))
   const flushing = useRef(false)
   function saveQueue(q: Queued[]) {
@@ -550,7 +556,26 @@ function CashierView({ business, userId }: { business: BusinessAccess; userId: s
         requestId.current = null
         setNotice('No internet: sale saved on this device. It will be sent automatically when you are back online.')
       }
-      if (!navigator.onLine) queueSale()
+      if (pay === 'mpesa' && stkLive) {
+        if (!navigator.onLine) throw Error('M-Pesa requests need internet. Record the payment without a request, or take cash.')
+        if (!mpesaNo.trim()) throw Error('Enter the customer’s M-Pesa number.')
+        const r = await stkApi.start(mpesaNo, Math.ceil(total), business.name.slice(0, 12))
+        if (!r || r.status !== 'paid')
+          throw Error(
+            r?.status === 'cancelled'
+              ? 'The customer cancelled the M-Pesa request.'
+              : r?.status === 'timeout'
+                ? 'No answer from the customer yet. Send again, or record the payment another way.'
+                : r?.desc || 'The M-Pesa request failed.',
+          )
+        await tenantRequest('sale', business.id, { lines, wh, pay, requestId: requestId.current, mpesaRequest: r.id })
+        setLines([])
+        requestId.current = null
+        MpesaNo('')
+        stkApi.clear()
+        setNotice(`Sale saved. M-Pesa ${r.receipt || 'payment'} received.`)
+        await refresh()
+      } else if (!navigator.onLine) queueSale()
       else
         try {
           await tenantRequest('sale', business.id, { lines, wh, pay, requestId: requestId.current })
@@ -680,6 +705,26 @@ function CashierView({ business, userId }: { business: BusinessAccess; userId: s
               requestId.current = null
             }}
           />
+          {pay === 'mpesa' && conn.mpesa !== 'off' && (
+            <>
+              {stkLive && (
+                <Input
+                  label="Customer’s M-Pesa number"
+                  type="tel"
+                  inputMode="tel"
+                  placeholder="07XX XXX XXX"
+                  value={mpesaNo}
+                  onChange={(e: any) => MpesaNo(e.target.value)}
+                />
+              )}
+              <button type="button" className="link-btn" onClick={() => ManualMpesa(!manualMpesa)}>
+                {manualMpesa ? 'Send a payment request to the customer’s phone instead' : 'Customer already paid? Record without a request'}
+              </button>
+            </>
+          )}
+          {stkApi.stk && (
+            <StkBox stk={stkApi.stk} sandbox={conn.mpesa === 'sandbox'} onRetry={() => void submit()} onClose={() => stkApi.clear()} />
+          )}
           <div className="flex justify-between border-t pt-4 text-xl font-semibold">
             <span>Total</span>
             <span>{money(total)}</span>
@@ -694,7 +739,7 @@ function CashierView({ business, userId }: { business: BusinessAccess; userId: s
             transfer.
           </p>
           <Action disabled={disabled || !catalog || !lines.length || !wh} onClick={submit}>
-            {busy ? 'Saving sale…' : 'Complete sale'}
+            {busy ? (stkApi.stk ? 'Waiting for M-Pesa…' : 'Saving sale…') : pay === 'mpesa' && stkLive ? 'Send M-Pesa request' : 'Complete sale'}
           </Action>
           {error && lines.length > 0 && (
             <p className="text-sm muted">

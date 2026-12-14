@@ -5,6 +5,7 @@ import { accounts, blank, sample, S, uid } from '@/lib/duka/engine'
 import { Action, DataTable, downloadText, Field, Grid, Input, Panel, Select } from './operations'
 import { previewBackup } from '@/lib/duka/imports'
 import { ALL_MODULES, BUSINESS_TYPES, modulesFor } from '@/lib/duka/business-types'
+import { IntegrationSettings } from './integrations'
 
 const MODULE_NAMES: Record<string, string> = {
   home: 'Home',
@@ -237,6 +238,7 @@ export function Settings(p: ModuleProps) {
           Closed periods block new entries and voids. Reopening a period allows historical changes.
         </p>
       </Panel>
+      <IntegrationSettings {...p} />
       <Panel title="Visible modules">
         <p className="text-sm opacity-60">Hiding a module does not remove its records.</p>
         <Grid>

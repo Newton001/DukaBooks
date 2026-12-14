@@ -469,7 +469,7 @@ export default function DukaApp() {
   }
   const p: ModuleProps | null =
     saved && business?.role === 'owner'
-      ? { book: saved.book, R: replay(saved.book), mutate, replace, go, busy, notify: Status }
+      ? { book: saved.book, R: replay(saved.book), mutate, replace, go, busy, notify: Status, businessId: business.id }
       : null
   if (!ready)
     return (

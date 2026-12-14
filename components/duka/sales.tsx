@@ -49,6 +49,8 @@ import {
 import { exportInvoice } from '@/lib/duka/exports'
 import { Action, DataTable, Grid, Input, Panel, Select } from './operations'
 import { CameraScan, Laybys, Recurring } from './finance'
+import { SmsReceipt, StkBox, useIntegrations, useStk } from './integrations'
+import { tenantRequest } from '@/lib/duka/tenant-client'
 
 type CartLine = { item: string; qty: number; price: number; pack?: string }
 type Mode = 'sale' | 'invoice' | 'quote' | 'creditnote'
@@ -129,6 +131,10 @@ export function POS(
   const [done, Done] = useState<RecordData | null>(null)
   const [splits, Splits] = useState<{ pay: string; amount: string }[]>([])
   const [cam, Cam] = useState(false)
+  const [manualMpesa, ManualMpesa] = useState(false)
+  const conn = useIntegrations(p.businessId)
+  const stkApi = useStk(p.businessId)
+  const stkPaid = useRef<{ id: string; receipt: string; amount: number } | null>(null)
   const search = useRef<HTMLInputElement>(null)
   const total = r2(lines.reduce((a, l) => a + l.qty * l.price, 0))
   function update(i: number, change: Partial<CartLine>) {
@@ -266,6 +272,9 @@ export function POS(
                 inv: kind === 'invoice',
                 ...(kind === 'invoice' ? { due } : {}),
                 ...(pay === 'mpesa' && phone.trim() ? { phone: phone.trim() } : {}),
+                ...(kind === 'sale' && pay === 'mpesa' && stkPaid.current
+                  ? { mpesaRequest: stkPaid.current.id, mpesaRef: stkPaid.current.receipt }
+                  : {}),
               },
               date,
             )
@@ -288,6 +297,12 @@ export function POS(
               : 'Sale saved',
       )
       if (kind === 'sale' && made) Done({ ...(made as RecordData), total })
+      const paid = stkPaid.current
+      if (made && paid && p.businessId)
+        void tenantRequest('mpesa-link', p.businessId, { id: paid.id, sale: (made as RecordData).no }).catch(() => undefined)
+      stkPaid.current = null
+      stkApi.clear()
+      ManualMpesa(false)
       reset()
       p.onSaved?.()
     })
@@ -315,6 +330,26 @@ export function POS(
         : mode === 'creditnote'
           ? 'Credit note / return'
           : 'Current sale'
+  // With M-Pesa connected, a till sale paid by M-Pesa asks the customer's phone first.
+  const stkLive = conn.mpesa !== 'off' && mode === 'sale' && !manualMpesa
+  async function requestMpesa() {
+    try {
+      validate(structuredClone(book), 'sale')
+    } catch (e) {
+      p.notify(e instanceof Error ? e.message : 'Check the sale.')
+      return
+    }
+    if (!phone.trim()) {
+      p.notify('Enter the customer’s M-Pesa number.')
+      return
+    }
+    const amount = total
+    const r = await stkApi.start(phone, amount, (book.shop || 'Duka').slice(0, 12))
+    if (r?.status === 'paid') {
+      stkPaid.current = { id: r.id, receipt: r.receipt || '', amount: r.amount }
+      await save('sale')
+    }
+  }
   const actionLabel =
     mode === 'quote'
       ? 'Save quotation'
@@ -324,6 +359,8 @@ export function POS(
           ? 'Save invoice'
           : pay === 'split'
             ? 'Complete split sale'
+            : pay === 'mpesa' && stkLive
+            ? 'Send M-Pesa request'
             : pay === 'mpesa'
             ? 'Record M-Pesa payment'
             : pay === 'cash'
@@ -340,6 +377,10 @@ export function POS(
     }
   }
   function submit() {
+    if (pay === 'mpesa' && stkLive) {
+      void requestMpesa()
+      return
+    }
     if (pay === 'cash' && tender !== '' && num(tender) < total && mode !== 'quote' && mode !== 'creditnote') {
       p.notify('Cash tendered must cover the total.')
       return
@@ -383,6 +424,14 @@ export function POS(
               })}
             </dd>
           </div>
+          {done.mpesaRef && (
+            <div>
+              <dt>
+                <Smartphone size={20} aria-hidden /> M-Pesa code
+              </dt>
+              <dd>{done.mpesaRef}</dd>
+            </div>
+          )}
           <div>
             <dt>
               <Store size={20} aria-hidden /> Shop
@@ -401,6 +450,7 @@ export function POS(
         <button className="done-share" onClick={() => exportInvoice(book, done)}>
           <Share2 size={22} aria-hidden /> Share receipt
         </button>
+        <SmsReceipt business={p.businessId} sale={done} shop={book.shop} defaultPhone={done.phone || contactByName(book, done.customer)?.phone} />
         <button
           className="done-new"
           onClick={() => {
@@ -749,6 +799,19 @@ export function POS(
               </span>
             </label>
           )}
+          {pay === 'mpesa' && mode === 'sale' && conn.mpesa !== 'off' && (
+            <button type="button" className="link-btn" onClick={() => ManualMpesa(!manualMpesa)}>
+              {manualMpesa ? 'Send a payment request to the customer’s phone instead' : 'Customer already paid? Record without a request'}
+            </button>
+          )}
+          {stkApi.stk && (
+            <StkBox
+              stk={stkApi.stk}
+              sandbox={conn.mpesa === 'sandbox'}
+              onRetry={() => void requestMpesa()}
+              onClose={() => stkApi.clear()}
+            />
+          )}
           {pay === 'cash' && mode !== 'quote' && mode !== 'creditnote' && (
             <div className="grid grid-cols-2 gap-3">
               <Input
@@ -800,7 +863,11 @@ export function POS(
             </div>
           )}
 
-          <button className="primary pay-go" disabled={a.disabled || !lines.length} onClick={submit}>
+          <button
+            className="primary pay-go"
+            disabled={a.disabled || !lines.length || stkApi.stk?.status === 'sending' || stkApi.stk?.status === 'pending'}
+            onClick={submit}
+          >
             {mode === 'sale' ? <CircleCheck size={22} aria-hidden /> : null}
             {actionLabel} {lines.length > 0 && mode !== 'quote' ? '· ' + fmt2(total) : ''}
           </button>

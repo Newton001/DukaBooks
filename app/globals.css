@@ -379,3 +379,9 @@ table.data th,table.data td{padding:10px 14px}
 .type-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
 .type-card{display:flex;flex-direction:column;gap:4px;text-align:left;border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--surface)}
 .type-card:hover{border-color:var(--brand);background:var(--soft-2)}
+.stk-box{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--soft-2)}
+.stk-box.paid{background:var(--soft);border-color:var(--brand)}
+.stk-box.failed,.stk-box.cancelled,.stk-box.timeout{background:var(--warn-bg)}
+.sms-receipt{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:100%;max-width:420px}
+.sms-receipt input{flex:1;min-width:0;border:1px solid #ffffff55;background:transparent;color:inherit;border-radius:12px;padding:12px 14px}
+.sms-receipt button{display:inline-flex;align-items:center;gap:8px;border:1px solid #ffffff55;border-radius:12px;padding:12px 16px;font-weight:600}

@@ -27,6 +27,7 @@ import {
 import { controlsOf } from '@/lib/duka/insights'
 import { Expiry, Loans, Reconcile } from './finance'
 import { Stocktake } from './purchasing'
+import { MpesaRequests } from './integrations'
 
 export function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -821,6 +822,7 @@ export function Money(p: ModuleProps) {
           ['book', 'Transactions'],
           ['reconcile', 'Reconcile bank & M-Pesa'],
           ['loans', 'Loans'],
+          ['mpesa', 'M-Pesa requests'],
         ].map(([id, label]) => (
           <Action key={id} aria-pressed={tab === id} onClick={() => T(id)}>
             {label}
@@ -830,6 +832,7 @@ export function Money(p: ModuleProps) {
       {tab === 'book' && <MoneyBook {...p} />}
       {tab === 'reconcile' && <Reconcile {...p} />}
       {tab === 'loans' && <Loans {...p} />}
+      {tab === 'mpesa' && <MpesaRequests {...p} />}
     </div>
   )
 }

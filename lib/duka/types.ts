@@ -52,6 +52,7 @@ export type ModuleProps = {
   go: (module: string, options?: RecordData) => void
   busy: boolean
   notify: (message: string) => void
+  businessId?: string
 }
 export type Report = RecordData & {
   cols: { t: string; a?: string }[]
