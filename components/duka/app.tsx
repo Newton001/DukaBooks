@@ -45,6 +45,7 @@ import { Deni } from './deni'
 import { YearEnd } from './expenses'
 import { Purchases } from './purchasing'
 import { LangSwitch } from './lang'
+import { MfaChallenge, TwoStepSettings, useMfaGate } from './mfa'
 import { Analytics, OwnerControls } from './insights'
 import { riskChecks } from '@/lib/duka/insights'
 import { dueRecurring, expiryLots } from '@/lib/duka/money'
@@ -128,6 +129,7 @@ export default function DukaApp() {
   const [entitlements, SetEntitlements] = useState<Entitlements | null>(null),
     [planUsage, SetPlanUsage] = useState<{ monthly_sales: number; users: number } | null>(null),
     [planError, SetPlanError] = useState('')
+  const mfa = useMfaGate(user)
   const business = businesses.find((b) => b.id === businessId)
   // Owners and accountants open the books; accountants only read.
   const reader = business?.role === 'owner' || business?.role === 'accountant'
@@ -204,8 +206,9 @@ export default function DukaApp() {
     BusinessId('')
     const token = new URLSearchParams(location.hash.slice(1)).get('invite')
     if (token) Invite(token)
-    if (user) void listBusinesses()
-  }, [user?.id])
+    // Wait for the two-step code before asking the server for anything.
+    if (user && mfa.state === 'ok') void listBusinesses()
+  }, [user?.id, mfa.state])
   useEffect(() => {
     if (!user) return
     const check = () => void listBusinesses()
@@ -351,6 +354,35 @@ export default function DukaApp() {
       B(false)
     }
   }
+  // Live updates: pick up changes saved on another device within about ten seconds.
+  useEffect(() => {
+    if (!user || !reader || !business) return
+    const id = business.id,
+      scope = user.id + ':' + id
+    let alive = true
+    const check = async () => {
+      if (!alive || document.visibilityState !== 'visible' || !navigator.onLine) return
+      if (pendingRef.current || saving.current || !current.current || owner.current !== scope) return
+      try {
+        const r = await tenantRequest('revision', id)
+        const known = current.current?.revision ?? 0
+        if (!alive || !(Number(r.revision) > known) || pendingRef.current || saving.current) return
+        const next = await loadBook(id)
+        if (!alive || owner.current !== scope || pendingRef.current || saving.current) return
+        base.current = next
+        current.current = next
+        Saved(next)
+        void writeCache(scope, { base: next, local: next.book, pending: false, savedAt: Date.now() })
+      } catch {}
+    }
+    const timer = setInterval(check, 10000)
+    window.addEventListener('focus', check)
+    return () => {
+      alive = false
+      clearInterval(timer)
+      window.removeEventListener('focus', check)
+    }
+  }, [user?.id, business?.id, reader])
   const syncRef = useRef(sync)
   syncRef.current = sync
   useEffect(() => {
@@ -484,6 +516,16 @@ export default function DukaApp() {
       </div>
     )
   if (!user) return <Auth key="auth" />
+  if (mfa.state !== 'ok')
+    return (
+      <div className="auth-page">
+        {mfa.state === 'checking' ? (
+          <div className="card p-8">Opening Duka Books…</div>
+        ) : (
+          <MfaChallenge onDone={mfa.recheck} onLogout={() => void logout()} />
+        )}
+      </div>
+    )
   if (recovery)
     return (
       <div className="auth-page">
@@ -1197,6 +1239,7 @@ function Account(p: ModuleProps & { user: User }) {
           Sign out
         </Action>
       </Panel>
+      <TwoStepSettings />
       <Panel title="Permanently delete account">
         <p>
           Account deletion is blocked while you own a business, to protect shared financial records. Your

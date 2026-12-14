@@ -46,6 +46,7 @@ function BusinessToolsView({ business, onChanged }: { business: BusinessAccess; 
     [notice, setNotice] = useState(''),
     [contact, setContact] = useState(''),
     [kind, setKind] = useState<'email' | 'phone'>('email'),
+    [inviteRole, setInviteRole] = useState<'staff' | 'accountant'>('staff'),
     [link, setLink] = useState(''),
     [csvKind, setCsvKind] = useState('sales'),
     [from, setFrom] = useState(() => dateToday().slice(0, 7) + '-01'),
@@ -170,13 +171,13 @@ function BusinessToolsView({ business, onChanged }: { business: BusinessAccess; 
           server.
         </p>
       </Panel>
-      <Panel title="Invite a cashier">
+      <Panel title="Invite a cashier or accountant">
         <form
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault()
             void run(async () => {
-              const data = await tenantRequest('invite', business.id, { kind, contact: contact.trim() })
+              const data = await tenantRequest('invite', business.id, { kind, contact: contact.trim(), role: inviteRole })
               setLink(data.link || '')
               setNotice(
                 data.emailSent
@@ -190,6 +191,16 @@ function BusinessToolsView({ business, onChanged }: { business: BusinessAccess; 
           }}
         >
           <Grid>
+            <Select
+              label="Role"
+              value={inviteRole}
+              disabled={busy}
+              options={[
+                ['staff', 'Cashier: sells at the till'],
+                ['accountant', 'Accountant: reads the books and reports'],
+              ]}
+              onChange={(e: any) => setInviteRole(e.target.value)}
+            />
             <Select
               label="Invitation method"
               value={kind}
@@ -205,7 +216,7 @@ function BusinessToolsView({ business, onChanged }: { business: BusinessAccess; 
             />
             <Input
               label={
-                kind === 'email' ? 'Cashier’s email address' : 'Cashier’s phone number (include country code)'
+                kind === 'email' ? 'Their email address' : 'Their phone number (include country code)'
               }
               type={kind === 'email' ? 'email' : 'tel'}
               required
@@ -464,6 +475,15 @@ function CashierView({ business, userId }: { business: BusinessAccess; userId: s
   }
   const flushRef = useRef(flush)
   flushRef.current = flush
+  // Keep stock and today's sales fresh while the cashier is idle (never mid-sale).
+  const idleRefresh = useRef<() => void>(() => {})
+  idleRefresh.current = () => {
+    if (!lines.length && !busy && !loading && navigator.onLine && document.visibilityState === 'visible') void refresh()
+  }
+  useEffect(() => {
+    const t = setInterval(() => idleRefresh.current(), 20000)
+    return () => clearInterval(t)
+  }, [])
   useEffect(() => {
     const up = () => void flushRef.current()
     window.addEventListener('online', up)
