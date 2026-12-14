@@ -49,7 +49,7 @@ select option{background:var(--surface);color:var(--ink)}
 .topbar-right{margin-left:auto;display:flex;align-items:center;gap:10px}
 .sync-pill{display:inline-flex;align-items:center;gap:7px;background:var(--soft);color:var(--brand-strong);border-radius:12px;padding:9px 14px;font-weight:600;font-size:15px}
 .sync-pill.busy{background:var(--soft-2);color:var(--quiet)}
-.lang-pill{border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-weight:600;font-size:14px}
+.lang-pill{background:var(--surface);color:inherit;cursor:pointer;min-width:52px;border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-weight:600;font-size:14px}
 .bell-dot{position:absolute;top:9px;right:10px;width:9px;height:9px;background:var(--accent);border:2px solid var(--surface);border-radius:50%}
 .avatar{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;height:44px;width:44px;background:var(--brand);color:var(--brand-ink);font-size:16px;font-weight:700}
 .popover{position:absolute;top:calc(100% + 8px);right:0;z-index:40;min-width:300px;max-width:380px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px #0f1f1720;padding:10px;display:flex;flex-direction:column;gap:2px}
@@ -209,7 +209,7 @@ table td,table th{border-color:var(--line)!important}table td{font-size:14px}tab
 @media(max-width:1280px){.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.overview-charts,.dashboard-columns{grid-template-columns:1fr}.pos-layout{grid-template-columns:minmax(0,1fr) 420px}}
 /* A narrow cart (laptops, phones) stacks each line on two rows so names stay readable. */
 @container (max-width:500px){.cart-line{grid-template-columns:52px minmax(0,1fr) auto;grid-template-areas:"thumb name total" "thumb step bin";row-gap:8px}.cart-thumb{grid-area:thumb;width:52px;height:52px}.cart-name{grid-area:name}.line-total{grid-area:total}.stepper{grid-area:step;justify-self:start}.cart-line>.icon-btn{grid-area:bin;justify-self:end}.line-edit{grid-template-columns:1fr}.cart-name strong{white-space:normal}}
-@media(max-width:1100px){.main-content{padding:22px}.topbar{padding:0 20px}.lang-pill{display:none}.auth-story{padding:45px 10%}.auth-form-wrap{padding:32px}}
+@media(max-width:1100px){.main-content{padding:22px}.topbar{padding:0 20px}.lang-pill{padding:6px 10px;font-size:12px}.auth-story{padding:45px 10%}.auth-form-wrap{padding:32px}}
 @media(max-width:900px){.pos-layout{grid-template-columns:1fr}.pos-cart{position:static;max-height:none}}
 @media(max-width:760px){
 .sidebar{transform:translateX(-100%);transition:transform .15s}.sidebar.open{transform:translateX(0)}

@@ -37,6 +37,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import { Overview } from './dashboard'
+import { LangSwitch } from './lang'
 import { Analytics, OwnerControls } from './insights'
 import { riskChecks } from '@/lib/duka/insights'
 import { dueRecurring, expiryLots } from '@/lib/duka/money'
@@ -310,6 +311,7 @@ export default function DukaApp() {
       <label>
         Business{' '}
         <select
+          data-no-translate
           aria-label="Choose business"
           disabled={busy}
           value={businessId}
@@ -373,6 +375,7 @@ export default function DukaApp() {
         <header className="flex flex-wrap justify-between gap-4">
           <h1>Duka Books</h1>
           {switcher}
+          <LangSwitch />
           <Action onClick={logout}>Log out</Action>
         </header>
         {error && (
@@ -442,6 +445,7 @@ export default function DukaApp() {
         <div className="biz-switch">
           <Store size={20} aria-hidden />
           <select
+            data-no-translate
             aria-label="Choose business"
             disabled={busy}
             value={businessId}
@@ -509,9 +513,7 @@ export default function DukaApp() {
               {busy ? <RefreshCw size={17} className="spin" aria-hidden /> : <CloudCheck size={17} aria-hidden />}
               {busy ? 'Syncing' : 'Synced'}
             </span>
-            <span className="lang-pill" title="Kiswahili is coming soon">
-              EN
-            </span>
+            <LangSwitch />
             <button className="icon-btn theme-btn" aria-label="Toggle light or dark theme" onClick={() => Dark(!dark)}>
               {dark ? <Sun size={20} /> : <Moon size={20} />}
             </button>
@@ -822,6 +824,9 @@ function Auth() {
       </section>
       <section className="auth-form-wrap">
         <form className="auth-form" onSubmit={submit}>
+          <div className="flex justify-end">
+            <LangSwitch />
+          </div>
           <p className="eyebrow">WELCOME TO DUKA BOOKS</p>
           <h2>
             {mode === 'signup'
