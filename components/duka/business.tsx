@@ -17,7 +17,7 @@ type Invitation = {
 }
 type Product = { id: string; name: string; unit: string; price: number; stock: number }
 type Sale = { id: string; no: string; date: string; total: number }
-type Catalog = { products: Product[]; locations: { id: string; name: string }[]; sales: Sale[]; day: string }
+type Catalog = { products: Product[]; locations: { id: string; name: string }[]; sales: Sale[]; day: string; rules?: { pay: string[]; max: number } }
 const cell = 'border-b p-3 tabular-nums'
 const money = (n: number) => new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES' }).format(n)
 const message = (e: unknown) =>
@@ -398,6 +398,7 @@ function CashierView({ business }: { business: BusinessAccess }) {
         if (epoch.current === version) {
           setCatalog(data)
           setWh(data.locations?.[0]?.id || '')
+          if (data.rules?.pay?.length && !data.rules.pay.includes('cash')) setPay(data.rules.pay[0])
         }
       })
       .catch((e) => {
@@ -570,10 +571,12 @@ function CashierView({ business }: { business: BusinessAccess }) {
             label="Payment recorded"
             value={pay}
             disabled={disabled}
-            options={[
-              ['cash', 'Cash'],
-              ['mpesa', 'M-Pesa'],
-            ]}
+            options={(
+              [
+                ['cash', 'Cash'],
+                ['mpesa', 'M-Pesa'],
+              ] as [string, string][]
+            ).filter(([id]) => !catalog?.rules?.pay || catalog.rules.pay.includes(id))}
             onChange={(e: any) => {
               setPay(e.target.value)
               requestId.current = null
@@ -583,6 +586,11 @@ function CashierView({ business }: { business: BusinessAccess }) {
             <span>Total</span>
             <span>{money(total)}</span>
           </div>
+          {!!catalog?.rules?.max && total > catalog.rules.max && (
+            <p role="alert" className="notice error">
+              Sales above {money(catalog.rules.max)} need the owner. Ask them to ring this one up.
+            </p>
+          )}
           <p className="text-sm muted">
             The server checks prices and stock when saving. M-Pesa is a payment record, not a processed
             transfer.

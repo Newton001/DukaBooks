@@ -217,7 +217,7 @@ export function Overview(p: ModuleProps & { lowStock: boolean }) {
   )
 }
 
-function Kpi(props: { icon: React.ReactNode; label: string; value: string; note?: string; onClick?: () => void }) {
+export function Kpi(props: { icon: React.ReactNode; label: string; value: string; note?: string; onClick?: () => void }) {
   const body = (
     <>
       <span className="kpi-icon" aria-hidden>

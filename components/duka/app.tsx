@@ -4,7 +4,7 @@ import { User, Session, AuthChangeEvent } from '@supabase/supabase-js'
 import { getSupabaseBrowserClient } from '@/lib/supabase/client'
 import { Book, ModuleProps } from '@/lib/duka/types'
 import { loadBook, saveBook, SavedBook } from '@/lib/duka/store'
-import { replay, todayStr, num, fmt } from '@/lib/duka/engine'
+import { replay, todayStr, num, fmt, addDaysStr } from '@/lib/duka/engine'
 import {
   Bell,
   BookOpen,
@@ -26,15 +26,19 @@ import {
   RefreshCw,
   Search,
   Settings as SettingsIcon,
+  ShieldCheck,
   ShoppingBag,
   ChartColumn,
   Store,
   Sun,
+  TrendingUp,
   UserRound,
   Users,
   Wallet,
 } from 'lucide-react'
 import { Overview } from './dashboard'
+import { Analytics, OwnerControls } from './insights'
+import { riskChecks } from '@/lib/duka/insights'
 import { dueRecurring, expiryLots } from '@/lib/duka/money'
 import {
   Stock,
@@ -65,6 +69,8 @@ const modules: [string, string, string, typeof House][] = [
   ['contacts', 'Contacts', 'Customers & suppliers', Users],
   ['money', 'Banking', 'Money movements', Landmark],
   ['accounting', 'Reports', 'Accounting & reports', ChartPie],
+  ['analytics', 'Analytics', 'Business analytics', TrendingUp],
+  ['controls', 'Owner controls', 'Owner controls', ShieldCheck],
   ['employees', 'Employees', 'Employees', UserRound],
   ['payroll', 'Payroll', 'Payroll', Wallet],
   ['manufacturing', 'Manufacturing', 'Manufacturing', Factory],
@@ -406,6 +412,10 @@ export default function DukaApp() {
             text: `${p.book.items.find((i) => i.id === l.item)?.name}: ${l.qty} ${l.days < 0 ? 'expired' : `expire in ${l.days} days`}`,
             go: 'stock',
           })),
+        ...(() => {
+          const high = riskChecks(p.book, p.R, addDaysStr(todayStr(), -6), todayStr()).filter((r) => r.level === 'high')
+          return high.length ? [{ id: 'risk', text: `${high.length} high-risk item(s) this week to check`, go: 'controls' }] : []
+        })(),
         ...(dueRecurring(p.book).length
           ? [{ id: 'recurring', text: `${dueRecurring(p.book).length} recurring invoice(s) due to raise`, go: 'sales' }]
           : []),
@@ -611,6 +621,8 @@ export default function DukaApp() {
               {mod === 'sales' && <Sales {...p} />}
               {mod === 'stock' && <Stock {...p} />}
               {mod === 'money' && <Money {...p} />}
+              {mod === 'analytics' && <Analytics {...p} />}
+              {mod === 'controls' && <OwnerControls {...p} />}
               {mod === 'accounting' && (
                 <>
                   {!entitlements?.features.reports && (

@@ -24,6 +24,7 @@ import {
   validateStock,
   whName,
 } from '@/lib/duka/engine'
+import { controlsOf } from '@/lib/duka/insights'
 import { Expiry, Loans, Reconcile } from './finance'
 
 export function Panel({ title, children }: { title: string; children: ReactNode }) {
@@ -1018,13 +1019,20 @@ function MoneyBook(p: ModuleProps) {
                       disabled={a.disabled}
                       onClick={() =>
                         a.run(async () => {
-                          if (!window.confirm(`Void ${x.no}? Its audit record will remain.`)) return
+                          let reason = ''
+                          if (controlsOf(book).voidReason) {
+                            const typed = window.prompt(`Why are you voiding ${x.no}? This goes into the activity log.`)
+                            if (typed === null) return
+                            reason = typed.trim()
+                            if (reason.length < 3) throw Error('Give a short reason to void this record.')
+                          } else if (!window.confirm(`Void ${x.no}? Its audit record will remain.`)) return
                           await mutate((b) => {
                             const t = b.tx.find((t) => t.id === x.id)
                             if (!t) throw Error('Transaction no longer exists.')
                             lockCheck(b, t.date)
                             t.void = true
                             t.voidTs = Date.now()
+                            if (reason) t.voidReason = reason.slice(0, 200)
                           }, 'Transaction voided')
                         })
                       }
