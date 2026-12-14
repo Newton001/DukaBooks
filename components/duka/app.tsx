@@ -100,6 +100,15 @@ const NAV_GROUPS: [string, string[]][] = [
   ['Money', ['money', 'accounting']],
   ['Administration', ['controls', 'settings', 'billing', 'account']],
 ]
+/** Supabase auth errors in plain words; the email rate limit is the common one during testing. */
+function authMessage(e: unknown) {
+  const m = e instanceof Error ? e.message : ''
+  if (/rate limit/i.test(m))
+    return 'Too many emails were sent from Duka Books in the last hour (sign-up and password links). Please wait about an hour and try again.'
+  if (/invalid login credentials/i.test(m)) return 'Wrong email or password.'
+  if (/email not confirmed/i.test(m)) return 'Confirm your email first: open the link we sent you, then sign in.'
+  return m || 'Could not continue. Please try again.'
+}
 const initials = (s: string) =>
   s
     .split(/[\s@._-]+/)
@@ -1056,7 +1065,7 @@ function Auth() {
         if (r.error) throw r.error
       }
     } catch (e) {
-      Err(e instanceof Error ? e.message : 'Could not continue. Please try again.')
+      Err(authMessage(e))
     } finally {
       B(false)
     }

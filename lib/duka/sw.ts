@@ -559,6 +559,9 @@ export const SW: Record<string, string> = {
   'Second option (optional)': 'Chaguo la pili (si lazima)',
   'Values (comma separated)': 'Thamani (tenganisha kwa koma)',
   'Variants created': 'Aina zimetengenezwa',
+  'Too many emails were sent from Duka Books in the last hour (sign-up and password links). Please wait about an hour and try again.': 'Barua pepe nyingi zimetumwa na Duka Books ndani ya saa moja iliyopita. Tafadhali subiri kama saa moja kisha ujaribu tena.',
+  'Wrong email or password.': 'Barua pepe au nenosiri si sahihi.',
+  'Confirm your email first: open the link we sent you, then sign in.': 'Thibitisha barua pepe yako kwanza: fungua kiungo tulichokutumia, kisha uingie.',
   // Home
   'Sales today': 'Mauzo ya leo',
   'Sales this month': 'Mauzo ya mwezi huu',
