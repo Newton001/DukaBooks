@@ -34,6 +34,9 @@ const NAMES: Record<string, string> = {
   loanpay: 'loan repayment',
   preturn: 'supplier return',
   count: 'stocktake',
+  asset: 'asset purchase',
+  depr: 'depreciation',
+  assetsale: 'asset disposal',
 }
 const nameOf = (type: string) => NAMES[type] || type
 

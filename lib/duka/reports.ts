@@ -137,6 +137,8 @@ export function makeReport(
       '1150',
       '1200',
       '1350',
+      '1500',
+      '1590',
       ...book.payaccs.map((x) => x.code),
       ...book.coa.filter((x) => ['ca', 'fa'].includes(x.type)).map((x) => x.code),
     ]

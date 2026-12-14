@@ -17,6 +17,7 @@ import { addDaysStr, fmt, monthStart, num, payOpts, plNums, todayStr } from '@/l
 import { invoiceBalances } from './sales'
 import { Action, Panel } from './operations'
 import { BUSINESS_TYPES, modulesFor } from '@/lib/duka/business-types'
+import { advice } from '@/lib/duka/advice'
 
 type Period = 'today' | 'week' | 'month'
 const PERIODS: [Period, string][] = [
@@ -111,6 +112,7 @@ export function Overview(p: ModuleProps & { lowStock: boolean }) {
         />
       </div>
 
+      <Insights {...p} />
       {!b.items.length && !b.settings.businessType && <TypePicker {...p} />}
       {!b.items.length && (
         <Panel title="Make this workspace yours">
@@ -411,5 +413,25 @@ function TypePicker(p: ModuleProps) {
         ))}
       </div>
     </Panel>
+  )
+}
+
+/** What the numbers say, in plain words, each linking to where to act. */
+function Insights(p: ModuleProps) {
+  const list = advice(p.book, p.R)
+  if (!list.length) return null
+  return (
+    <section className="card insights" aria-label="Insights">
+      <h2>What your numbers say</h2>
+      <ul>
+        {list.map((a, i) => (
+          <li key={i} className={a.tone}>
+            <button type="button" onClick={() => p.go(a.go)}>
+              {a.text}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

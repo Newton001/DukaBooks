@@ -42,6 +42,8 @@ export const ACC: Record<string, string> = {
   '1150': 'Salesman shortages',
   '1200': 'Inventory',
   '1350': 'Withholding tax credit',
+  '1500': 'Fixed assets (equipment, furniture, vehicles)',
+  '1590': 'Accumulated depreciation',
   '2000': 'Creditors',
   '2110': 'PAYE payable',
   '2120': 'NSSF payable',
@@ -54,6 +56,7 @@ export const ACC: Record<string, string> = {
   '3100': 'Owner’s drawings',
   '4000': 'Sales',
   '4900': 'Forfeited lay-by deposits',
+  '4910': 'Gain on sale of assets',
   '5000': 'Cost of goods sold',
   '5100': 'Stock losses',
   '5300': 'Production labour and overhead applied',
@@ -62,6 +65,8 @@ export const ACC: Record<string, string> = {
   '6110': 'Employer NSSF',
   '6120': 'Employer Housing Levy',
   '6200': 'Loan interest',
+  '6300': 'Depreciation',
+  '6310': 'Loss on sale of assets',
 }
 Object.values(EXP).forEach((e: any) => (ACC[e[0]] = e[1]))
 export const COA_TYPES = [
@@ -100,6 +105,9 @@ export const PFX: Record<string, string> = {
   loanpay: 'LP',
   preturn: 'SR',
   count: 'SC',
+  asset: 'FA',
+  depr: 'DP',
+  assetsale: 'FD',
 }
 export function norm(s: any): Book {
   ;[
@@ -120,6 +128,7 @@ export function norm(s: any): Book {
     'recs',
     'agreements',
     'porders',
+    'recurringExp',
   ].forEach((k) => {
     if (!Array.isArray(s[k])) s[k] = []
   })
@@ -455,6 +464,42 @@ export function replay(s: Book): Replay {
         der[tx.id] = { total: t, cogs: c }
         break
       }
+      case 'asset':
+        // Buying equipment, furniture or a vehicle: it becomes an asset, not an expense.
+        je(tx, 'Asset bought: ' + (tx.name || ''), [
+          ['1500', num(tx.amount), 0],
+          [pa(tx.pay, '2000'), 0, num(tx.amount)],
+        ])
+        if (tx.pay === 'credit' && tx.supplier) {
+          cred[tx.supplier] = (cred[tx.supplier] || 0) + num(tx.amount)
+          ;(credQ[tx.supplier] ??= []).push({ date: tx.date, amt: num(tx.amount) })
+        }
+        der[tx.id] = { total: num(tx.amount) }
+        break
+      case 'depr': {
+        const d = ls.reduce((a: number, l: any) => a + num(l.amount), 0)
+        je(tx, 'Depreciation ' + (tx.month || ''), [
+          ['6300', d, 0],
+          ['1590', 0, d],
+        ])
+        der[tx.id] = { total: d }
+        break
+      }
+      case 'assetsale': {
+        // Selling or scrapping an asset: remove its cost and depreciation; the rest is a gain or loss.
+        const cost = num(tx.cost),
+          acc = num(tx.accum),
+          got = num(tx.amount),
+          gl = got + acc - cost
+        je(tx, 'Asset disposed: ' + (tx.name || ''), [
+          ...(got ? [[pa(tx.pay, '1000'), got, 0]] : []),
+          ...(acc ? [['1590', acc, 0]] : []),
+          ['1500', 0, cost],
+          ...(gl > 0 ? [['4910', 0, gl]] : gl < 0 ? [['6310', -gl, 0]] : []),
+        ])
+        der[tx.id] = { total: got }
+        break
+      }
       case 'count': {
         // Stocktake: each line holds the difference between counted and recorded stock.
         let loss = 0,
@@ -603,8 +648,9 @@ export function replay(s: Book): Replay {
         ])
         break
       case 'cashdiff':
+        // A count difference on the till (1000) or another cash account such as petty cash.
         je(tx, 'Cash difference ' + (tx.note || ''), [
-          ['1000', Math.max(0, tx.amount), Math.max(0, -tx.amount)],
+          [tx.acc || '1000', Math.max(0, tx.amount), Math.max(0, -tx.amount)],
           ['6095', Math.max(0, -tx.amount), Math.max(0, tx.amount)],
         ])
         break
@@ -666,7 +712,7 @@ export function plNums(s: Book, R: Replay, f: string, t: string) {
   let sales = -b('4000'),
     cogs = b('5000'),
     exp = 0,
-    oi = -b('4900')
+    oi = -b('4900') - b('4910')
   const cats = s.cats.map((c) => c.inc)
   s.coa.forEach((a) => {
     if (a.type === 'inc') {
@@ -676,7 +722,7 @@ export function plNums(s: Book, R: Replay, f: string, t: string) {
     if (a.type === 'cos') cogs += b(a.code)
     if (a.type === 'exp') exp += b(a.code)
   })
-  ;['5100', '5300', '6095', '6200', '6100', '6110', '6120', ...Object.values(EXP).map((x: any) => x[0])].forEach(
+  ;['5100', '5300', '6095', '6200', '6300', '6310', '6100', '6110', '6120', ...Object.values(EXP).map((x: any) => x[0])].forEach(
     (a) => (exp += b(a)),
   )
   return { sales, cogs, gp: sales - cogs, oinc: oi, exp, net: sales - cogs + oi - exp }

@@ -74,6 +74,7 @@ const LISTS = [
   'recs',
   'agreements',
   'porders',
+  'recurringExp',
 ]
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const keyOf = (x: RecordData) => x?.id ?? x?.code ?? JSON.stringify(x)

@@ -238,6 +238,29 @@ export function Settings(p: ModuleProps) {
           Closed periods block new entries and voids. Reopening a period allows historical changes.
         </p>
       </Panel>
+      <Panel title="Receipts">
+        <Grid>
+          <Select
+            label="Receipt printer paper"
+            value={String(form.receiptWidth || '58')}
+            options={[
+              ['58', '58 mm roll (small printers)'],
+              ['80', '80 mm roll'],
+            ]}
+            onChange={(e: any) => F({ ...form, receiptWidth: e.target.value })}
+          />
+          <Input
+            label="Message at the bottom of receipts"
+            value={form.receiptFooter || ''}
+            placeholder="Asante kwa kununua! Thank you."
+            onChange={(e: any) => F({ ...form, receiptFooter: e.target.value })}
+          />
+        </Grid>
+        <p className="text-sm opacity-60">
+          Receipts print through your phone or computer’s printer. For a Bluetooth thermal printer on Android, install a print
+          service such as RawBT and choose it when printing. Save business settings below to keep these.
+        </p>
+      </Panel>
       <IntegrationSettings {...p} />
       <Panel title="Visible modules">
         <p className="text-sm opacity-60">Hiding a module does not remove its records.</p>

@@ -13,6 +13,7 @@ import {
   Package,
   Phone,
   Plus,
+  Printer,
   Receipt,
   ScanBarcode,
   Search,
@@ -51,6 +52,7 @@ import { Action, DataTable, Grid, Input, Panel, Select } from './operations'
 import { CameraScan, Laybys, Recurring } from './finance'
 import { SmsReceipt, StkBox, useIntegrations, useStk } from './integrations'
 import { tenantRequest } from '@/lib/duka/tenant-client'
+import { printReceipt } from '@/lib/duka/receipt'
 
 type CartLine = { item: string; qty: number; price: number; pack?: string }
 type Mode = 'sale' | 'invoice' | 'quote' | 'creditnote'
@@ -449,6 +451,18 @@ export function POS(
         </dl>
         <button className="done-share" onClick={() => exportInvoice(book, done)}>
           <Share2 size={22} aria-hidden /> Share receipt
+        </button>
+        <button
+          className="done-share"
+          onClick={() => {
+            try {
+              printReceipt(book, done)
+            } catch (e) {
+              p.notify(e instanceof Error ? e.message : 'Could not print.')
+            }
+          }}
+        >
+          <Printer size={22} aria-hidden /> Print receipt
         </button>
         <SmsReceipt business={p.businessId} sale={done} shop={book.shop} defaultPhone={done.phone || contactByName(book, done.customer)?.phone} />
         <button

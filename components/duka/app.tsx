@@ -47,6 +47,7 @@ import { LangSwitch } from './lang'
 import { Analytics, OwnerControls } from './insights'
 import { riskChecks } from '@/lib/duka/insights'
 import { dueRecurring, expiryLots } from '@/lib/duka/money'
+import { dueDepreciation, dueExpenses } from '@/lib/duka/assets'
 import {
   Stock,
   Money,
@@ -603,6 +604,12 @@ export default function DukaApp() {
           const high = riskChecks(p.book, p.R, addDaysStr(todayStr(), -6), todayStr()).filter((r) => r.level === 'high')
           return high.length ? [{ id: 'risk', text: `${high.length} high-risk item(s) this week to check`, go: 'controls' }] : []
         })(),
+        ...(dueExpenses(p.book).length
+          ? [{ id: 'recexp', text: `${dueExpenses(p.book).length} recurring expense(s) due to post`, go: 'money' }]
+          : []),
+        ...(dueDepreciation(p.book).length
+          ? [{ id: 'depr', text: `Depreciation for ${dueDepreciation(p.book).length} month(s) is due to post`, go: 'money' }]
+          : []),
         ...(dueRecurring(p.book).length
           ? [{ id: 'recurring', text: `${dueRecurring(p.book).length} recurring invoice(s) due to raise`, go: 'sales' }]
           : []),

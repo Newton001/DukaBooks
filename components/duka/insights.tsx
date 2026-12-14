@@ -5,6 +5,8 @@ import { BadgePercent, Receipt, ShieldAlert, TrendingUp, Wallet } from 'lucide-r
 import type { ModuleProps } from '@/lib/duka/types'
 import { addDaysStr, fmt, monthStart, num, todayStr } from '@/lib/duka/engine'
 import { analytics, controlsOf, dateOfTs, RISK_KINDS, riskChecks, type Controls } from '@/lib/duka/insights'
+import { budgetVsActual } from '@/lib/duka/assets'
+import { EXP, r2 } from '@/lib/duka/engine'
 import { Kpi } from './dashboard'
 import { Action, DataTable, Grid, Input, Panel, Select } from './operations'
 
@@ -62,6 +64,22 @@ function Bars({ values, labels, peak }: { values: number[]; labels: string[]; pe
 }
 
 export function Analytics(p: ModuleProps) {
+  const [tab, T] = useState('overview')
+  return (
+    <div className="space-y-6">
+      <Tabs
+        value={tab}
+        onChange={T}
+        tabs={[
+          ['overview', 'Overview'],
+          ['budget', 'Budget'],
+        ]}
+      />
+      {tab === 'overview' ? <AnalyticsOverview {...p} /> : <Budget {...p} />}
+    </div>
+  )
+}
+function AnalyticsOverview(p: ModuleProps) {
   const [period, P] = useState('30')
   const [sort, S] = useState<'revenue' | 'profit' | 'qty' | 'margin'>('revenue')
   const [from, to] = rangeOf(period)
@@ -446,6 +464,104 @@ function StaffRules(p: ModuleProps) {
       <p className="flex items-center gap-2 text-sm muted">
         <ShieldAlert size={16} aria-hidden /> Changes to these rules are recorded in the activity log.
       </p>
+    </div>
+  )
+}
+
+function Budget(p: ModuleProps) {
+  const [month, M] = useState(todayStr().slice(0, 7))
+  const saved = p.book.settings.budget || {}
+  const [sales, S] = useState(String(saved.sales || ''))
+  const [exp, X] = useState<Record<string, string>>(() =>
+    Object.fromEntries(Object.keys(EXP).map((k) => [k, saved.exp?.[k] ? String(saved.exp[k]) : ''])),
+  )
+  const [error, E] = useState('')
+  const v = useMemo(() => budgetVsActual(p.book, p.R, month), [p.book, p.R, month])
+  const bar = (actual: number, budget: number, income = false) => {
+    if (!budget) return <span className="muted">No budget</span>
+    const share = actual / budget
+    const bad = income ? share < 1 : share > 1
+    return (
+      <span className="budget-bar" title={pct(share)}>
+        <span className={bad ? 'over' : ''} style={{ width: Math.min(100, share * 100) + '%' }} />
+        <small>{pct(share)}</small>
+      </span>
+    )
+  }
+  const profitBudget = r2(num(saved.sales) - v.totalBudget)
+  return (
+    <div className="space-y-6">
+      <Panel title="Budget vs actual">
+        <Grid>
+          <Input label="Month" type="month" value={month} onChange={(e: any) => M(e.target.value || todayStr().slice(0, 7))} />
+        </Grid>
+        <DataTable head={['', 'Budget', 'Actual', 'Difference', 'Progress']}>
+          <tr className="font-semibold">
+            <td className={td}>Sales</td>
+            <td className={td}>{v.sales.budget ? fmt(v.sales.budget) : '—'}</td>
+            <td className={td}>{fmt(v.sales.actual)}</td>
+            <td className={td}>{v.sales.budget ? fmt(v.sales.actual - v.sales.budget) : '—'}</td>
+            <td className={td}>{bar(v.sales.actual, v.sales.budget, true)}</td>
+          </tr>
+          {v.rows
+            .filter((r) => r.budget || r.actual)
+            .map((r) => (
+              <tr key={r.cat}>
+                <td className={td}>{r.name}</td>
+                <td className={td}>{r.budget ? fmt(r.budget) : '—'}</td>
+                <td className={td}>{fmt(r.actual)}</td>
+                <td className={td + (r.budget && r.actual > r.budget ? ' text-[var(--danger)] font-semibold' : '')}>
+                  {r.budget ? fmt(r.budget - r.actual) : '—'}
+                </td>
+                <td className={td}>{bar(r.actual, r.budget)}</td>
+              </tr>
+            ))}
+          <tr className="font-semibold">
+            <td className={td}>All expenses</td>
+            <td className={td}>{v.totalBudget ? fmt(v.totalBudget) : '—'}</td>
+            <td className={td}>{fmt(v.totalActual)}</td>
+            <td className={td}>{v.totalBudget ? fmt(v.totalBudget - v.totalActual) : '—'}</td>
+            <td className={td}>{bar(v.totalActual, v.totalBudget)}</td>
+          </tr>
+        </DataTable>
+        <p className="text-xs muted">
+          Expense lines here are the standard expense categories; payroll, stock losses and depreciation are not budgeted here.
+          {saved.sales ? ` Planned sales less budgeted expenses: ${fmt(profitBudget)}.` : ''}
+        </p>
+      </Panel>
+      <Panel title="Set the monthly budget">
+        <p className="text-sm muted">The same budget applies to every month.</p>
+        <Grid>
+          <Input label="Sales target (KES)" type="number" min="0" step="any" value={sales} onChange={(e: any) => S(e.target.value)} />
+          {Object.entries(EXP).map(([k, x]: [string, any]) => (
+            <Input key={k} label={x[1] + ' (KES)'} type="number" min="0" step="any" value={exp[k]} onChange={(e: any) => X({ ...exp, [k]: e.target.value })} />
+          ))}
+        </Grid>
+        {error && (
+          <p role="alert" className="notice error">
+            {error}
+          </p>
+        )}
+        <Action
+          disabled={p.busy}
+          onClick={async () => {
+            E('')
+            try {
+              if ([sales, ...Object.values(exp)].some((v) => v !== '' && !(Number(v) >= 0))) throw Error('Budget amounts cannot be negative.')
+              await p.mutate((b) => {
+                b.settings.budget = {
+                  sales: r2(num(sales)),
+                  exp: Object.fromEntries(Object.entries(exp).filter(([, v]) => num(v) > 0).map(([k, v]) => [k, r2(num(v))])),
+                }
+              }, 'Budget saved')
+            } catch (e) {
+              E(e instanceof Error ? e.message : 'Could not save.')
+            }
+          }}
+        >
+          Save budget
+        </Action>
+      </Panel>
     </div>
   )
 }
