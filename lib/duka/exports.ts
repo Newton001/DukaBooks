@@ -315,6 +315,24 @@ export function invoiceReport(book: Book, tx: RecordData): Report {
     ],
   }
 }
+/** Delivery note: what was handed over, without prices, with space for both signatures. */
+export function deliveryNote(book: Book, tx: RecordData): Report {
+  const c = book.contacts.find((x) => x.name === tx.customer)
+  return {
+    title: 'Delivery note DN-' + (tx.no || ''),
+    sub: [tx.date, 'For ' + (tx.customer || 'Walk-in'), c?.phone, c?.address, 'Invoice ' + tx.no].filter(Boolean).join(' · '),
+    cols: [{ t: 'Product' }, { t: 'Code' }, { t: 'Quantity' }, { t: 'Unit' }, { t: 'Received (tick)' }],
+    rows: (tx.lines || []).map((l: any) => {
+      const it = itemById(book, l.item)
+      return { c: [it?.name || l.item, it?.code || '', l.qty, it?.unit || '', '[   ]'] }
+    }),
+    notes: [
+      'Delivered by: ______________________   Signature: ____________   Date: __________',
+      'Received in good order by: ______________________   Signature: ____________   Date: __________',
+      tx.note || '',
+    ],
+  }
+}
 export function exportInvoice(book: Book, tx: RecordData) {
   exportPDF(book, invoiceReport(book, tx))
 }
@@ -323,7 +341,7 @@ export function exportPayslip(book: Book, month: string, line: RecordData) {
     title: 'Payslip · ' + (line.name || line.emp || ''),
     sub: month + ' · KSh',
     cols: [{ t: 'Description' }, { t: 'Amount' }],
-    rows: ['gross', 'nssf', 'shif', 'hl', 'paye', 'net', 'ernssf', 'erhl'].map((k) => ({
+    rows: ['gross', 'nssf', 'shif', 'hl', 'paye', ...(Number(line.adv) ? ['adv'] : []), 'net', 'ernssf', 'erhl'].map((k) => ({
       k: k === 'net' ? 'total' : undefined,
       c: [
         (
@@ -333,6 +351,7 @@ export function exportPayslip(book: Book, month: string, line: RecordData) {
             shif: 'SHIF',
             hl: 'Housing levy',
             paye: 'PAYE',
+            adv: 'Salary advance recovered',
             net: 'Net pay',
             ernssf: 'Employer NSSF',
             erhl: 'Employer housing levy',

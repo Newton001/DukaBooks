@@ -42,6 +42,7 @@ import {
 } from 'lucide-react'
 import { Overview } from './dashboard'
 import { Deni } from './deni'
+import { YearEnd } from './expenses'
 import { Purchases } from './purchasing'
 import { LangSwitch } from './lang'
 import { Analytics, OwnerControls } from './insights'
@@ -128,6 +129,9 @@ export default function DukaApp() {
     [planUsage, SetPlanUsage] = useState<{ monthly_sales: number; users: number } | null>(null),
     [planError, SetPlanError] = useState('')
   const business = businesses.find((b) => b.id === businessId)
+  // Owners and accountants open the books; accountants only read.
+  const reader = business?.role === 'owner' || business?.role === 'accountant'
+  const readOnly = business?.role === 'accountant'
   const current = useRef<SavedBook | null>(null),
     owner = useRef<string | null>(null),
     saving = useRef(false),
@@ -217,7 +221,7 @@ export default function DukaApp() {
     SetEntitlements(null)
     SetPlanUsage(null)
     SetPlanError('')
-    if (!user || business?.role !== 'owner') return
+    if (!user || !reader) return
     const check = async () => {
       try {
         const r = await tenantRequest('entitlements', business.id)
@@ -245,7 +249,7 @@ export default function DukaApp() {
     }
   }, [user?.id, business?.id, business?.role])
   async function refresh() {
-    if (!user || !business || business.role !== 'owner') return
+    if (!user || !business || !reader) return
     E('')
     B(true)
     const scope = user.id + ':' + business.id
@@ -370,12 +374,13 @@ export default function DukaApp() {
     current.current = null
     Saved(null)
     M('home')
-    if (user && business?.role === 'owner') void refresh()
+    if (user && reader) void refresh()
   }, [user?.id, business?.id, business?.role])
   async function replace(book: Book) {
     if (saving.current) throw Error('A save is already in progress. Please wait.')
     if (!user || !current.current) throw Error('Sign in and load your books first.')
     const id = business?.id
+    if (readOnly) throw Error('Accountant access is read-only. Ask the owner to make changes.')
     if (!id || business?.role !== 'owner') throw Error('Owner access required.')
     saving.current = true
     B(true)
@@ -469,7 +474,7 @@ export default function DukaApp() {
     Status('')
   }
   const p: ModuleProps | null =
-    saved && business?.role === 'owner'
+    saved && reader && business
       ? { book: saved.book, R: replay(saved.book), mutate, replace, go, busy, notify: Status, businessId: business.id }
       : null
   if (!ready)
@@ -578,8 +583,11 @@ export default function DukaApp() {
         )}
       </div>
     )
+  const ACCOUNTANT_MODULES = ['home', 'analytics', 'deni', 'stock', 'purchases', 'contacts', 'money', 'accounting', 'payroll', 'controls', 'account']
   const visible = modules.filter(
-    ([id]) => ['account', 'settings', 'billing'].includes(id) || p?.book.settings.modules?.[id] !== false,
+    ([id]) =>
+      (!readOnly || ACCOUNTANT_MODULES.includes(id)) &&
+      (['account', 'settings', 'billing'].includes(id) || p?.book.settings.modules?.[id] !== false),
   )
   const page = modules.find((m) => m[0] === mod)
   const alerts = p
@@ -767,6 +775,11 @@ export default function DukaApp() {
           </div>
         </header>
         <main className="main-content">
+          {readOnly && (
+            <div className="notice" role="status">
+              Accountant access: you can view the books, reports and exports. Changes are made by the owner.
+            </div>
+          )}
           {mod !== 'home' && (
             <div className="page-heading">
               <h1>{page?.[2]}</h1>
@@ -861,6 +874,7 @@ export default function DukaApp() {
                       if (!r.ok) throw Error('Upgrade your plan for this export.')
                     }}
                   />
+                  {!readOnly && <YearEnd {...p} />}
                 </>
               )}
               {mod === 'contacts' && <Contacts {...p} />}

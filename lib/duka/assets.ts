@@ -134,3 +134,19 @@ export function postDueExpenses(b: Book, today = todayStr()) {
   return n
 }
 
+
+/** Salary advances still owed by each employee (paid out, not yet recovered through payroll). */
+export function advanceBalances(b: Book): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const t of b.tx) {
+    if (t.void) continue
+    if (t.type === 'advance') out[t.emp] = r2((out[t.emp] || 0) + num(t.amount))
+    if (t.type === 'payroll') for (const l of t.lines || []) if (num(l.adv)) out[l.emp] = r2((out[l.emp] || 0) - num(l.adv))
+  }
+  return out
+}
+/** A payroll line with any outstanding advance recovered from net pay (never more than net pay). */
+export function withAdvance<T extends { emp: string; net: number }>(line: T, owed: Record<string, number>): T & { adv: number } {
+  const adv = r2(Math.max(0, Math.min(num(owed[line.emp]), line.net)))
+  return { ...line, adv, net: r2(line.net - adv) }
+}

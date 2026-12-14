@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from 'react'
 import type { Book, ModuleProps, RecordData } from '@/lib/duka/types'
-import { EXP, addTx, balOf, fmt, lockCheck, num, payAcc, payOpts, r2, todayStr, uid } from '@/lib/duka/engine'
+import { EXP, addDaysStr, addTx, balOf, fmt, lockCheck, num, payAcc, payOpts, plNums, r2, todayStr, uid } from '@/lib/duka/engine'
+import { makeReport } from '@/lib/duka/reports'
+import { exportPDF } from '@/lib/duka/exports'
 import { EVERY } from '@/lib/duka/money'
 import { assetsOf, dueDepreciation, dueExpenses, postDueExpenses } from '@/lib/duka/assets'
 import { Action, DataTable, Grid, Input, Panel, Select } from './operations'
@@ -423,5 +425,117 @@ export function FixedAssets(p: ModuleProps) {
         </Action>
       </Panel>
     </div>
+  )
+}
+
+/** Year-end close: checks, the year's results, then the year is locked and recorded.
+    Profit stays in the books as retained earnings, shown separately on the balance sheet. */
+export function YearEnd(p: ModuleProps) {
+  const closed = ((p.book.yearEnds || []) as RecordData[]).slice().sort((a, z) => (a.end < z.end ? -1 : 1))
+  const lastEnd = closed.at(-1)?.end as string | undefined
+  const thisYear = Number(todayStr().slice(0, 4))
+  const [end, E] = useState(lastEnd ? `${Number(lastEnd.slice(0, 4)) + 1}${lastEnd.slice(4)}` : `${thisYear - 1}-12-31`)
+  const a = useRun(p.busy)
+  const start = lastEnd ? addDaysStr(lastEnd, 1) : addDaysStr(end, -364)
+  const pl = plNums(p.book, p.R, start, end)
+  const depr = dueDepreciation(p.book).filter((m) => m.date <= end).length
+  const exp = dueExpenses(p.book, end).length
+  const counted = p.book.tx.some((t) => !t.void && t.type === 'count' && t.date <= end && t.date >= addDaysStr(end, -45))
+  const reconciled = (p.book.recs || []).some((r: RecordData) => r.done && String(r.date || '') >= addDaysStr(end, -45))
+  const checks: [boolean, string][] = [
+    [!depr, depr ? `Depreciation for ${depr} month(s) up to the year end is not posted (Banking → Fixed assets).` : 'Depreciation is posted.'],
+    [!exp, exp ? `${exp} recurring expense(s) dated before the year end are not posted (Banking → Recurring expenses).` : 'Recurring expenses are posted.'],
+    [counted, counted ? 'A stocktake was posted near the year end.' : 'No stocktake near the year end. Counting stock first makes the profit figure reliable (Inventory → Stocktake).'],
+    [reconciled, reconciled ? 'Bank or M-Pesa was reconciled near the year end.' : 'No bank or M-Pesa reconciliation near the year end (Banking → Reconcile).'],
+  ]
+  const future = end >= todayStr()
+  return (
+    <Panel title="Close the financial year">
+      <p className="text-sm muted">
+        Closing a year locks every entry up to the year end so the figures you report cannot change, and records the year’s
+        result. The profit stays in the business as retained earnings.
+      </p>
+      <Grid>
+        <Input label="Year end date" type="date" value={end} max={todayStr()} onChange={(e: any) => E(e.target.value)} />
+      </Grid>
+      <DataTable head={['', 'Before you close']}>
+        {checks.map(([ok, text], i) => (
+          <tr key={i}>
+            <td className={td}>{ok ? '✓' : '!'}</td>
+            <td className={td + (ok ? '' : ' text-[var(--warn)]')}>{text}</td>
+          </tr>
+        ))}
+      </DataTable>
+      <DataTable head={[`${start} to ${end}`, 'KES']}>
+        {[
+          ['Sales', pl.sales],
+          ['Cost of sales', pl.cogs],
+          ['Gross profit', pl.gp],
+          ['Other income', pl.oinc],
+          ['Expenses', pl.exp],
+          ['Net profit', pl.net],
+        ].map(([k, v]) => (
+          <tr key={k as string} className={k === 'Net profit' ? 'font-semibold' : ''}>
+            <td className={td}>{k}</td>
+            <td className={td}>{fmt(v as number)}</td>
+          </tr>
+        ))}
+      </DataTable>
+      {a.error}
+      <div className="flex flex-wrap gap-2">
+        <Action onClick={() => exportPDF(p.book, makeReport(p.book, 'pl', { from: start, to: end }, p.R))}>Profit and loss (PDF)</Action>
+        <Action onClick={() => exportPDF(p.book, makeReport(p.book, 'bs', { asAt: end }, p.R))}>Balance sheet (PDF)</Action>
+        <Action
+          disabled={a.disabled || future || (!!lastEnd && end <= lastEnd)}
+          onClick={() =>
+            a.run(async () => {
+              if (!window.confirm(`Close the year to ${end}? Entries on or before this date will be locked.${checks.some((c) => !c[0]) ? ' Some checks above are not done.' : ''}`)) return
+              await p.mutate((b) => {
+                b.yearEnds = [...(b.yearEnds || []), { id: uid(), start, end, net: r2(pl.net), sales: r2(pl.sales), closedAt: Date.now() }]
+                if (!b.settings.lock || b.settings.lock < end) b.settings.lock = end
+              }, 'Year closed')
+            })
+          }
+        >
+          Close the year to {end}
+        </Action>
+      </div>
+      {closed.length > 0 && (
+        <DataTable head={['Year', 'Sales', 'Net profit', 'Closed on', '']}>
+          {closed
+            .slice()
+            .reverse()
+            .map((y, i) => (
+              <tr key={y.id}>
+                <td className={td}>
+                  {y.start} to {y.end}
+                </td>
+                <td className={td}>{fmt(y.sales)}</td>
+                <td className={td}>{fmt(y.net)}</td>
+                <td className={td}>{new Date(y.closedAt).toLocaleDateString('en-KE')}</td>
+                <td className={td}>
+                  {i === 0 && (
+                    <Action
+                      disabled={a.disabled}
+                      onClick={() =>
+                        a.run(async () => {
+                          if (!window.confirm('Reopen this year? Its entries can be changed again.')) return
+                          await p.mutate((b) => {
+                            b.yearEnds = (b.yearEnds || []).filter((x: RecordData) => x.id !== y.id)
+                            const prev = (b.yearEnds || []).map((x: RecordData) => x.end).sort().at(-1)
+                            b.settings.lock = prev || ''
+                          }, 'Year reopened')
+                        })
+                      }
+                    >
+                      Reopen
+                    </Action>
+                  )}
+                </td>
+              </tr>
+            ))}
+        </DataTable>
+      )}
+    </Panel>
   )
 }

@@ -40,6 +40,7 @@ export const ACC: Record<string, string> = {
   '1020': 'Bank',
   '1100': 'Debtors',
   '1150': 'Salesman shortages',
+  '1160': 'Staff salary advances',
   '1200': 'Inventory',
   '1350': 'Withholding tax credit',
   '1500': 'Fixed assets (equipment, furniture, vehicles)',
@@ -108,6 +109,7 @@ export const PFX: Record<string, string> = {
   asset: 'FA',
   depr: 'DP',
   assetsale: 'FD',
+  advance: 'AD',
 }
 export function norm(s: any): Book {
   ;[
@@ -129,6 +131,7 @@ export function norm(s: any): Book {
     'agreements',
     'porders',
     'recurringExp',
+    'yearEnds',
   ].forEach((k) => {
     if (!Array.isArray(s[k])) s[k] = []
   })
@@ -636,10 +639,19 @@ export function replay(s: Book): Replay {
           ['2130', 0, sum('shif')],
           ['2140', 0, sum('hl') + sum('erhl')],
           ['2150', 0, sum('net')],
+          // Salary advances already paid out are recovered from net pay.
+          ['1160', 0, sum('adv')],
         ])
         der[tx.id] = { total: sum('gross'), net: sum('net') }
         break
       }
+      case 'advance':
+        je(tx, 'Salary advance: ' + (tx.name || ''), [
+          ['1160', num(tx.amount), 0],
+          [payAcc(s, tx.pay), 0, num(tx.amount)],
+        ])
+        der[tx.id] = { total: num(tx.amount) }
+        break
       case 'salarypay':
       case 'remit':
         je(tx, 'Payment ' + (tx.acc || 'salaries'), [

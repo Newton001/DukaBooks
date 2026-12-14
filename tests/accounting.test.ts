@@ -15,7 +15,10 @@ import {
 import { debtors, planState, statement } from '@/lib/duka/deni'
 import { rebase } from '@/lib/duka/offline'
 import { stampBook } from '@/lib/duka/audit'
-import { assetsOf, budgetVsActual, dueDepreciation, postDueExpenses } from '@/lib/duka/assets'
+import { advanceBalances, assetsOf, budgetVsActual, dueDepreciation, postDueExpenses, withAdvance } from '@/lib/duka/assets'
+import { payCalc } from '@/lib/duka/engine'
+import { makeReport } from '@/lib/duka/reports'
+import { deliveryNote } from '@/lib/duka/exports'
 import { advice } from '@/lib/duka/advice'
 import { riskChecks } from '@/lib/duka/insights'
 import { dailySummary } from '@/lib/duka/summary'
@@ -242,6 +245,43 @@ describe('offline merge, audit log and reports', () => {
     const b = sample()
     expect(Array.isArray(advice(b, replay(b), today))).toBe(true)
     expect(dailySummary(b, today)).toMatch(/Sales KES/)
+  })
+})
+
+describe('payroll, year end and documents', () => {
+  it('a salary advance is recovered from the next payroll and the books balance', () => {
+    const b = blank()
+    b.emps.push({ id: 'e1', name: 'Wanjiru', basic: 30000, active: true })
+    addTx(b, { type: 'capital', amount: 100000, pay: 'bank' })
+    addTx(b, { type: 'advance', emp: 'e1', name: 'Wanjiru', amount: 5000, pay: 'cash' })
+    expect(advanceBalances(b).e1).toBe(5000)
+    const line = withAdvance({ emp: 'e1', name: 'Wanjiru', ...payCalc(30000) }, advanceBalances(b))
+    expect(line.adv).toBe(5000)
+    expect(line.net).toBeCloseTo(payCalc(30000).net - 5000)
+    addTx(b, { type: 'payroll', month: today.slice(0, 7), lines: [line] })
+    trial(b)
+    expect(advanceBalances(b).e1).toBe(0)
+    expect(bal(b, '1160')).toBeCloseTo(0)
+    expect(-bal(b, '2150')).toBeCloseTo(line.net)
+  })
+  it('after a year-end close the balance sheet splits earlier profit and still balances', () => {
+    const { b, it, wh } = setup()
+    const end = addDaysStr(today, -10)
+    b.yearEnds = [{ id: 'y', start: '2000-01-01', end, net: 0 }]
+    addTx(b, { type: 'sale', lines: [{ item: it.id, qty: 1, price: 500 }], wh, pay: 'cash', customer: 'Walk-in' })
+    const rep = makeReport(b, 'bs', { asAt: today })
+    const labels = rep.rows.map((r) => String(r.c[0]))
+    expect(labels.some((l) => l.startsWith('Retained earnings (closed years'))).toBe(true)
+    expect(labels.some((l) => l.startsWith('Profit since'))).toBe(true)
+    expect(Math.abs(Number(rep.rows.find((r) => r.c[0] === 'Balance check')!.c[1]))).toBeLessThan(0.05)
+  })
+  it('a delivery note lists quantities without prices', () => {
+    const { b, it, wh } = setup()
+    const t = addTx(b, { type: 'sale', lines: [{ item: it.id, qty: 4, price: 99 }], wh, pay: 'credit', customer: 'Otieno' })
+    const dn = deliveryNote(b, t)
+    expect(dn.title).toBe('Delivery note DN-' + t.no)
+    expect(dn.rows[0].c).toEqual([it.name, it.code || '', 4, it.unit, '[   ]'])
+    expect(JSON.stringify(dn.rows)).not.toContain('99')
   })
 })
 

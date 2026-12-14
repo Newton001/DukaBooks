@@ -321,6 +321,29 @@ export const SW: Record<string, string> = {
   Receipts: 'Risiti',
   'Receipt printer paper': 'Karatasi ya printa ya risiti',
   'Message at the bottom of receipts': 'Ujumbe chini ya risiti',
+  // Advances, delivery notes, accountant, year end
+  'Salary advances': 'Malipo ya mshahara mapema',
+  'Give advance': 'Toa malipo ya mapema',
+  'Salary advance recorded': 'Malipo ya mapema yamerekodiwa',
+  'Still owed': 'Bado inadaiwa',
+  Advance: 'Malipo ya mapema',
+  'Delivery note': 'Hati ya kupeleka mzigo',
+  'Make accountant': 'Fanya mhasibu',
+  Accountant: 'Mhasibu',
+  'Accountant access is read-only. Ask the owner to make changes.': 'Mhasibu anaweza kusoma tu. Mwombe mmiliki afanye mabadiliko.',
+  'Accountant access: you can view the books, reports and exports. Changes are made by the owner.': 'Ruhusa ya mhasibu: unaweza kuona vitabu, ripoti na kupakua. Mabadiliko yanafanywa na mmiliki.',
+  'Close the financial year': 'Funga mwaka wa fedha',
+  'Year end date': 'Tarehe ya mwisho wa mwaka',
+  'Before you close': 'Kabla ya kufunga',
+  'Year closed': 'Mwaka umefungwa',
+  'Year reopened': 'Mwaka umefunguliwa tena',
+  Reopen: 'Fungua tena',
+  'Net profit': 'Faida halisi',
+  'Other income': 'Mapato mengine',
+  'Cost of sales': 'Gharama ya mauzo',
+  'Profit and loss (PDF)': 'Faida na hasara (PDF)',
+  'Balance sheet (PDF)': 'Mizania (PDF)',
+  'Last sale': 'Mauzo ya mwisho',
   // Home
   'Sales today': 'Mauzo ya leo',
   'Sales this month': 'Mauzo ya mwezi huu',
@@ -825,6 +848,8 @@ export const SW: Record<string, string> = {
 
 /** Texts with numbers or names inside: [pattern, Kiswahili with $1…]. */
 export const SW_PATTERNS: [RegExp, string][] = [
+  [/^Close the year to (.+)$/, 'Funga mwaka hadi $1'],
+  [/^Last sale · (.+)$/, 'Mauzo ya mwisho · $1'],
   [/^Petty cash · (.+)$/, 'Petty cash · $1'],
   [/^Best seller this week: (.+) \((KES .+)\)\.$/, 'Inayouzwa zaidi wiki hii: $1 ($2).'],
   [/^(KES [\d,]+) in customer debts is overdue across (\d+) customer\(s\)\.$/, '$1 za madeni ya wateja zimepitwa na muda kwa wateja $2.'],

@@ -29,6 +29,7 @@ import { Expiry, Loans, Reconcile } from './finance'
 import { Stocktake } from './purchasing'
 import { MpesaRequests } from './integrations'
 import { FixedAssets, PettyCash, RecurringExpenses } from './expenses'
+import { advanceBalances, withAdvance } from '@/lib/duka/assets'
 
 export function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -1384,9 +1385,12 @@ export function Payroll(p: ModuleProps) {
   const [kind, K] = useState('salarypay')
   const [acc, A] = useState('2110')
   const [amount, V] = useState('')
+  const owed = advanceBalances(p.book)
   const rows = p.book.emps
     .filter((e) => e.active !== false)
-    .map((e) => ({ emp: e.id, name: e.name, ...payCalc(num(e.basic ?? e.salary) + num(e.allowances)) }))
+    .map((e) => withAdvance({ emp: e.id, name: e.name, ...payCalc(num(e.basic ?? e.salary) + num(e.allowances)) }, owed))
+  const [advEmp, AdvEmp] = useState('')
+  const [advAmt, AdvAmt] = useState('')
   const total = (k: string) => rows.reduce((s, e) => s + num((e as any)[k]), 0)
   function payslip(tx: RecordData, l: RecordData) {
     exportPayslip(p.book, tx.month, l)
@@ -1399,10 +1403,10 @@ export function Payroll(p: ModuleProps) {
           <Input label="Payroll month" type="month" value={month} onChange={(e: any) => M(e.target.value)} />
           <DateField value={date} onChange={D} />
         </Grid>
-        <DataTable head={['Employee', 'Gross', 'NSSF', 'SHIF', 'Housing levy', 'PAYE', 'Net pay']}>
+        <DataTable head={['Employee', 'Gross', 'NSSF', 'SHIF', 'Housing levy', 'PAYE', 'Advance', 'Net pay']}>
           {rows.map((l) => (
             <tr key={l.emp}>
-              {[l.name, ...['gross', 'nssf', 'shif', 'hl', 'paye', 'net'].map((k) => fmt((l as any)[k]))].map(
+              {[l.name, ...['gross', 'nssf', 'shif', 'hl', 'paye', 'adv', 'net'].map((k) => fmt((l as any)[k]))].map(
                 (v, i) => (
                   <td key={i} className={cell}>
                     {v}
@@ -1412,7 +1416,7 @@ export function Payroll(p: ModuleProps) {
             </tr>
           ))}
           <tr>
-            {['Total', ...['gross', 'nssf', 'shif', 'hl', 'paye', 'net'].map((k) => fmt(total(k)))].map(
+            {['Total', ...['gross', 'nssf', 'shif', 'hl', 'paye', 'adv', 'net'].map((k) => fmt(total(k)))].map(
               (v, i) => (
                 <td className={cell + ' font-semibold'} key={i}>
                   {v}
@@ -1430,13 +1434,12 @@ export function Payroll(p: ModuleProps) {
                 if (!/^\d{4}-\d{2}$/.test(month)) throw Error('Choose a payroll month.')
                 if (b.tx.some((t) => !t.void && t.type === 'payroll' && t.month === month))
                   throw Error('Payroll is already posted for this month.')
+                const owedNow = advanceBalances(b)
                 const ls = b.emps
                   .filter((e) => e.active !== false)
-                  .map((e) => ({
-                    emp: e.id,
-                    name: e.name,
-                    ...payCalc(num(e.basic ?? e.salary) + num(e.allowances)),
-                  }))
+                  .map((e) =>
+                    withAdvance({ emp: e.id, name: e.name, ...payCalc(num(e.basic ?? e.salary) + num(e.allowances)) }, owedNow),
+                  )
                 if (!ls.length) throw Error('Add active employees first.')
                 addTx(b, { type: 'payroll', month, lines: ls }, date)
               }, 'Payroll posted')
@@ -1454,6 +1457,52 @@ export function Payroll(p: ModuleProps) {
             file or remit taxes.
           </p>
         </details>
+      </Panel>
+      <Panel title="Salary advances">
+        <p className="text-sm opacity-60">
+          Money given to an employee before payday. It is recovered automatically from their next payroll (never more than
+          their net pay; any rest carries to the month after).
+        </p>
+        <Grid>
+          <Select
+            label="Employee"
+            value={advEmp}
+            options={[['', 'Choose employee'], ...p.book.emps.filter((e) => e.active !== false).map((e) => [e.id, e.name])]}
+            onChange={(e: any) => AdvEmp(e.target.value)}
+          />
+          <Input label="Amount (KES)" type="number" min="0" step="any" value={advAmt} onChange={(e: any) => AdvAmt(e.target.value)} />
+          <Payment book={p.book} value={pay} onChange={P} />
+          <DateField value={date} onChange={D} />
+        </Grid>
+        <Action
+          disabled={a.disabled}
+          onClick={() =>
+            a.run(async () => {
+              positive(num(advAmt))
+              const emp = p.book.emps.find((e) => e.id === advEmp)
+              if (!emp) throw Error('Choose the employee.')
+              await p.mutate((b) => {
+                lockCheck(b, date)
+                addTx(b, { type: 'advance', emp: emp.id, name: emp.name, amount: num(advAmt), pay }, date)
+              }, 'Salary advance recorded')
+              AdvAmt('')
+            })
+          }
+        >
+          Give advance
+        </Action>
+        {Object.entries(owed).some(([, v]) => v > 0) && (
+          <DataTable head={['Employee', 'Still owed']}>
+            {Object.entries(owed)
+              .filter(([, v]) => v > 0)
+              .map(([id, v]) => (
+                <tr key={id}>
+                  <td className={cell}>{p.book.emps.find((e) => e.id === id)?.name || id}</td>
+                  <td className={cell}>{fmt(v)}</td>
+                </tr>
+              ))}
+          </DataTable>
+        )}
       </Panel>
       <Panel title="Pay salaries or statutory liabilities">
         <Grid>

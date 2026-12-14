@@ -396,3 +396,5 @@ table.data th,table.data td{padding:10px 14px}
 .budget-bar span{position:absolute;inset:0 auto 0 0;background:var(--chart-b)}
 .budget-bar span.over{background:var(--danger)}
 .budget-bar small{position:relative;display:block;text-align:center;font-size:11px;line-height:18px;font-weight:600}
+.cashier-sms .sms-receipt{justify-content:flex-start;max-width:none}
+.cashier-sms .sms-receipt input,.cashier-sms .sms-receipt button{border-color:var(--line)}

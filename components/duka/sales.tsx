@@ -47,7 +47,7 @@ import {
   uid,
   validateStock,
 } from '@/lib/duka/engine'
-import { exportInvoice } from '@/lib/duka/exports'
+import { deliveryNote, exportInvoice, printReport } from '@/lib/duka/exports'
 import { Action, DataTable, Grid, Input, Panel, Select } from './operations'
 import { CameraScan, Laybys, Recurring } from './finance'
 import { SmsReceipt, StkBox, useIntegrations, useStk } from './integrations'
@@ -983,7 +983,10 @@ export function POS(
                 <td className={td}>{payName(x)}</td>
                 <td className={td}>{fmt2(totalOf(x))}</td>
                 <td className={td}>
-                  <Action onClick={() => exportInvoice(book, x)}>PDF</Action>
+                  <span className="flex flex-wrap gap-2">
+                    <Action onClick={() => exportInvoice(book, x)}>PDF</Action>
+                    {x.type === 'sale' && <Action onClick={() => printReport(book, deliveryNote(book, x))}>Delivery note</Action>}
+                  </span>
                 </td>
               </tr>
             ))}
@@ -1261,6 +1264,7 @@ export function Sales(p: ModuleProps) {
                     </td>
                     <td className={td}>
                       <Action onClick={() => exportInvoice(book, x)}>PDF</Action>
+                      <Action onClick={() => printReport(book, deliveryNote(book, x))}>Delivery note</Action>
                       {balance > 0.005 && (
                         <Action
                           onClick={() => {

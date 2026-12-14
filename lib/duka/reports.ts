@@ -135,6 +135,7 @@ export function makeReport(
       '1020',
       '1100',
       '1150',
+      '1160',
       '1200',
       '1350',
       '1500',
@@ -285,7 +286,17 @@ export function makeReport(
           if (v) row([names[a] || a, v])
         })
         if (label === 'Equity') {
-          row(['Retained earnings / current profit', b.p.net])
+          // After a year-end close, show earlier years' profit separately from this year's.
+          const closed = ((book.yearEnds || []) as RecordData[])
+            .map((y) => String(y.end))
+            .filter((d) => d < at)
+            .sort()
+            .at(-1)
+          if (closed) {
+            const before = plNums(book, R, '0000-01-01', closed).net
+            row(['Retained earnings (closed years to ' + closed + ')', before])
+            row(['Profit since ' + closed, b.p.net - before])
+          } else row(['Retained earnings / current profit', b.p.net])
           sum += b.p.net
         }
         total(['Total ' + label.toLowerCase(), sum])

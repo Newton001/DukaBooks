@@ -3,11 +3,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { BusinessAccess, tenantRequest } from '@/lib/duka/tenant-client'
 import { isOffline, readQueue, writeQueue, type QueuedSale } from '@/lib/duka/offline'
-import { StkBox, useIntegrations, useStk } from './integrations'
+import { SmsReceipt, StkBox, useIntegrations, useStk } from './integrations'
+import { printReceipt } from '@/lib/duka/receipt'
+import type { Book } from '@/lib/duka/types'
 import { Action, DataTable, Grid, Input, Panel, Select } from './operations'
 import { BusinessClosure } from './business-closure'
 
-type Member = { user_id: string; role: 'owner' | 'staff'; label: string }
+type Member = { user_id: string; role: 'owner' | 'staff' | 'accountant'; label: string }
 type Invitation = {
   id: string
   contact: string
@@ -19,7 +21,14 @@ type Invitation = {
 }
 type Product = { id: string; name: string; unit: string; price: number; stock: number }
 type Sale = { id: string; no: string; date: string; total: number }
-type Catalog = { products: Product[]; locations: { id: string; name: string }[]; sales: Sale[]; day: string; rules?: { pay: string[]; max: number } }
+type Catalog = {
+  products: Product[]
+  locations: { id: string; name: string }[]
+  sales: Sale[]
+  day: string
+  rules?: { pay: string[]; max: number }
+  shop?: { name: string; address: string; phone: string; pin: string; receiptFooter: string; receiptWidth: string }
+}
 const cell = 'border-b p-3 tabular-nums'
 const money = (n: number) => new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES' }).format(n)
 const message = (e: unknown) =>
@@ -98,7 +107,9 @@ function BusinessToolsView({ business, onChanged }: { business: BusinessAccess; 
       !window.confirm(
         role === 'remove'
           ? 'Remove this member’s access to this business?'
-          : `Change this member’s role to ${role}? Owners can access all financial records and manage staff.`,
+          : role === 'accountant'
+            ? 'Make this member an accountant? Accountants can read all financial records and reports, but cannot sell, change anything or manage staff.'
+            : `Change this member’s role to ${role === 'staff' ? 'cashier' : role}? Owners can access all financial records and manage staff.`,
       )
     )
       return
@@ -135,15 +146,16 @@ function BusinessToolsView({ business, onChanged }: { business: BusinessAccess; 
           {members.map((member) => (
             <tr key={member.user_id}>
               <td className={cell}>{member.label || member.user_id}</td>
-              <td className={cell}>{member.role === 'owner' ? 'Owner' : 'Cashier'}</td>
+              <td className={cell}>{member.role === 'owner' ? 'Owner' : member.role === 'accountant' ? 'Accountant' : 'Cashier'}</td>
               <td className={cell}>
                 <div className="flex flex-wrap gap-2">
-                  <Action
-                    disabled={busy}
-                    onClick={() => changeMember(member.user_id, member.role === 'owner' ? 'staff' : 'owner')}
-                  >
-                    {member.role === 'owner' ? 'Make cashier' : 'Make owner'}
-                  </Action>
+                  {(['staff', 'accountant', 'owner'] as const)
+                    .filter((r) => r !== member.role)
+                    .map((r) => (
+                      <Action key={r} disabled={busy} onClick={() => changeMember(member.user_id, r)}>
+                        {r === 'staff' ? 'Make cashier' : r === 'accountant' ? 'Make accountant' : 'Make owner'}
+                      </Action>
+                    ))}
                   <Action disabled={busy} onClick={() => changeMember(member.user_id, 'remove')}>
                     Remove access
                   </Action>
@@ -378,6 +390,26 @@ function CashierView({ business, userId }: { business: BusinessAccess; userId: s
   const stkApi = useStk(business.id)
   const [mpesaNo, MpesaNo] = useState('')
   const [manualMpesa, ManualMpesa] = useState(false)
+  const [last, Last] = useState<Record<string, any> | null>(null)
+  // The receipt printer needs a little of the shop's details; the cashier never sees the books.
+  const receiptBook = (c: Catalog | null) =>
+    ({
+      shop: c?.shop?.name || business.name,
+      settings: { address: c?.shop?.address, phone: c?.shop?.phone, pin: c?.shop?.pin, receiptFooter: c?.shop?.receiptFooter, receiptWidth: c?.shop?.receiptWidth },
+      items: (c?.products || []).map((x) => ({ id: x.id, name: x.name, unit: x.unit })),
+      payaccs: [],
+    }) as unknown as Book
+  function rememberSale(sold: { no: string; mpesaRef?: string }) {
+    Last({
+      no: sold.no,
+      ts: Date.now(),
+      pay,
+      customer: 'Walk-in',
+      mpesaRef: sold.mpesaRef,
+      total,
+      lines: lines.map((l) => ({ item: l.item, qty: l.qty, price: products.find((x) => x.id === l.item)?.price || 0 })),
+    })
+  }
   const stkLive = conn.mpesa !== 'off' && !manualMpesa
   const [queue, setQueue] = useState<Queued[]>(() => (typeof window === 'undefined' ? [] : readQueue(userId, business.id)))
   const flushing = useRef(false)
@@ -568,7 +600,8 @@ function CashierView({ business, userId }: { business: BusinessAccess; userId: s
                 ? 'No answer from the customer yet. Send again, or record the payment another way.'
                 : r?.desc || 'The M-Pesa request failed.',
           )
-        await tenantRequest('sale', business.id, { lines, wh, pay, requestId: requestId.current, mpesaRequest: r.id })
+        const saved = await tenantRequest('sale', business.id, { lines, wh, pay, requestId: requestId.current, mpesaRequest: r.id })
+        rememberSale({ no: saved.no, mpesaRef: r.receipt })
         setLines([])
         requestId.current = null
         MpesaNo('')
@@ -578,7 +611,8 @@ function CashierView({ business, userId }: { business: BusinessAccess; userId: s
       } else if (!navigator.onLine) queueSale()
       else
         try {
-          await tenantRequest('sale', business.id, { lines, wh, pay, requestId: requestId.current })
+          const saved = await tenantRequest('sale', business.id, { lines, wh, pay, requestId: requestId.current })
+          rememberSale({ no: saved.no })
           setLines([])
           requestId.current = null
           setNotice('Sale saved.')
@@ -748,6 +782,28 @@ function CashierView({ business, userId }: { business: BusinessAccess; userId: s
           )}
         </Panel>
       </div>
+      {last && (
+        <Panel title={`Last sale · ${last.no}`}>
+          <div className="flex flex-wrap items-center gap-3">
+            <strong>{money(last.total)}</strong>
+            <Action
+              onClick={() => {
+                try {
+                  printReceipt(receiptBook(catalog), last)
+                } catch (e) {
+                  setError(message(e))
+                }
+              }}
+            >
+              Print receipt
+            </Action>
+            <Action onClick={() => Last(null)}>Close</Action>
+          </div>
+          <div className="cashier-sms">
+            <SmsReceipt business={business.id} sale={last} shop={catalog?.shop?.name || business.name} />
+          </div>
+        </Panel>
+      )}
       {queue.length > 0 && (
         <Panel title={`Waiting to send · ${queue.length}`}>
           <p className="text-sm muted">

@@ -1,7 +1,7 @@
 'use client'
 import { getSupabaseBrowserClient } from '@/lib/supabase/client'
 import { OfflineError } from './offline'
-export type BusinessAccess = { id: string; name: string; role: 'owner' | 'staff' }
+export type BusinessAccess = { id: string; name: string; role: 'owner' | 'staff' | 'accountant' }
 export async function tenantRequest(action: string, business?: string, body: Record<string, unknown> = {}) {
   const { data } = await getSupabaseBrowserClient().auth.getSession()
   if (!data.session) throw Error('Sign in again to continue.')
